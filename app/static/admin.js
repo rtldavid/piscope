@@ -1,0 +1,146 @@
+const TYPE_LABEL = {
+  ip: 'IP', rtsp: 'RTSP', bambu_x1: 'BAMBU X1', bambu_p1: 'BAMBU P1/A1', custom: 'CUSTOM',
+};
+const URL_HINTS = {
+  ip: 'Most IP cams expose an MJPEG or snapshot URL. Check the camera manual or its web UI.',
+  rtsp: 'Embed credentials in the URL if needed: rtsp://user:pass@192.168.1.40:554/Streaming/Channels/101',
+};
+
+const $ = (id) => document.getElementById(id);
+let cameras = [];
+
+function showGroups() {
+  const t = $('f-type').value;
+  $('grp-url').classList.toggle('hidden', !(t === 'ip' || t === 'rtsp'));
+  $('grp-bambu').classList.toggle('hidden', !(t === 'bambu_x1' || t === 'bambu_p1'));
+  $('grp-custom').classList.toggle('hidden', t !== 'custom');
+  $('p1-extra').classList.toggle('hidden', t !== 'bambu_p1');
+  if (URL_HINTS[t]) $('hint-url').textContent = URL_HINTS[t];
+}
+$('f-type').onchange = showGroups;
+
+function gather() {
+  const type = $('f-type').value;
+  const name = $('f-name').value.trim();
+  let fields = {};
+  if (type === 'ip' || type === 'rtsp') fields = { url: $('f-url').value.trim() };
+  else if (type === 'bambu_x1' || type === 'bambu_p1') fields = { ip: $('f-ip').value.trim(), access_code: $('f-code').value.trim() };
+  else if (type === 'custom') fields = { source: $('f-source').value.trim() };
+  return { name, type, fields };
+}
+
+function validate(c) {
+  if (!c.name) return 'Give the camera a name.';
+  if ((c.type === 'ip' || c.type === 'rtsp') && !c.fields.url) return 'Enter a stream URL.';
+  if ((c.type === 'bambu_x1' || c.type === 'bambu_p1') && (!c.fields.ip || !c.fields.access_code)) return 'Enter the printer IP and access code.';
+  if (c.type === 'custom' && !c.fields.source) return 'Enter a go2rtc source string.';
+  return null;
+}
+
+$('save').onclick = async () => {
+  const c = gather();
+  const err = validate(c);
+  if (err) return alert(err);
+  const editId = $('edit-id').value;
+  const url = editId ? `/api/cameras/${editId}` : '/api/cameras';
+  const method = editId ? 'PUT' : 'POST';
+  const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) });
+  if (!res.ok) return alert('Save failed: ' + (await res.text()));
+  resetForm();
+  load();
+};
+
+$('cancel').onclick = resetForm;
+
+function resetForm() {
+  $('edit-id').value = '';
+  $('f-name').value = ''; $('f-url').value = ''; $('f-ip').value = '';
+  $('f-code').value = ''; $('f-source').value = '';
+  $('f-type').value = 'ip';
+  $('form-title').textContent = 'Add a camera';
+  $('save').textContent = 'Save camera';
+  $('cancel').classList.add('hidden');
+  showGroups();
+}
+
+function editCam(c) {
+  $('edit-id').value = c.id;
+  $('f-name').value = c.name;
+  $('f-type').value = c.type;
+  showGroups();
+  if (c.fields.url) $('f-url').value = c.fields.url;
+  if (c.fields.ip) $('f-ip').value = c.fields.ip;
+  if (c.fields.access_code) $('f-code').value = c.fields.access_code;
+  if (c.fields.source) $('f-source').value = c.fields.source;
+  $('form-title').textContent = 'Edit camera';
+  $('save').textContent = 'Update camera';
+  $('cancel').classList.remove('hidden');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function removeCam(c) {
+  if (!confirm(`Delete "${c.name}"?`)) return;
+  await fetch(`/api/cameras/${c.id}`, { method: 'DELETE' });
+  load();
+}
+
+async function move(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= cameras.length) return;
+  [cameras[i], cameras[j]] = [cameras[j], cameras[i]];
+  await fetch('/api/cameras/reorder', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ order: cameras.map(c => c.id) }),
+  });
+  render();
+}
+
+async function load() {
+  cameras = await (await fetch('/api/cameras')).json();
+  render();
+  checkStatus();
+}
+
+function render() {
+  const list = $('list');
+  list.innerHTML = '';
+  $('list-empty').style.display = cameras.length ? 'none' : 'block';
+  cameras.forEach((c, i) => {
+    const li = document.createElement('li');
+    li.className = 'cam-item';
+    li.innerHTML = `
+      <span class="stat" id="st-${c.id}"></span>
+      <span class="nm">${escapeHtml(c.name)}</span>
+      <span class="tg">${TYPE_LABEL[c.type] || c.type}</span>
+      <span class="actions">
+        <button class="ghost" data-up>▲</button>
+        <button class="ghost" data-down>▼</button>
+        <button class="ghost" data-edit>Edit</button>
+        <button class="danger" data-del>Delete</button>
+      </span>`;
+    li.querySelector('[data-up]').onclick = () => move(i, -1);
+    li.querySelector('[data-down]').onclick = () => move(i, 1);
+    li.querySelector('[data-edit]').onclick = () => editCam(c);
+    li.querySelector('[data-del]').onclick = () => removeCam(c);
+    list.appendChild(li);
+  });
+}
+
+async function checkStatus() {
+  cameras.forEach(async (c) => {
+    const dot = $('st-' + c.id);
+    if (!dot) return;
+    try {
+      const r = await fetch(`/proxy/frame.jpeg?src=${encodeURIComponent(c.id)}&_=${Date.now()}`, { cache: 'no-store' });
+      dot.className = 'stat ' + (r.ok ? 'on' : 'off');
+    } catch (_) { dot.className = 'stat off'; }
+  });
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+
+showGroups();
+load();
+setInterval(checkStatus, 6000);

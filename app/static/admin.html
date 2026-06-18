@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PiScope — Manage Feeds</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="admin">
+    <div class="admin-wrap">
+      <a class="back" href="/">← BACK TO CONSOLE</a>
+      <h1 style="margin-top:14px">FEED MANAGEMENT</h1>
+      <p class="sub">Add, order, and remove camera sources. Changes apply live.</p>
+
+      <div class="card">
+        <h3 id="form-title">Add a camera</h3>
+        <input type="hidden" id="edit-id">
+
+        <label>Display name</label>
+        <input id="f-name" placeholder="e.g. Garage Cam / X1 Carbon">
+
+        <label>Source type</label>
+        <select id="f-type">
+          <option value="ip">IP camera — HTTP / MJPEG / snapshot URL</option>
+          <option value="rtsp">RTSP / RTSPS stream</option>
+          <option value="bambu_x1">Bambu Lab X1 / X1C / X1E</option>
+          <option value="bambu_p1">Bambu Lab P1 / P1S / A1 / A1 mini</option>
+          <option value="custom">Custom (raw go2rtc source)</option>
+        </select>
+
+        <!-- per-type fields -->
+        <div id="grp-url" class="hidden">
+          <label>Stream URL</label>
+          <input id="f-url" placeholder="http://192.168.1.40:8080/video  or  rtsp://user:pass@ip:554/stream1">
+          <div class="hint" id="hint-url"></div>
+        </div>
+
+        <div id="grp-bambu" class="hidden">
+          <label>Printer IP address</label>
+          <input id="f-ip" placeholder="192.168.1.123">
+          <label>Access code (LAN)</label>
+          <input id="f-code" placeholder="8-digit code from the printer screen">
+          <div class="bambu-note">
+            On the printer: <b>Settings → enable LAN Mode + LAN Liveview</b> (the access code is shown there).
+            On the controversial newer firmware this lives under <b>Developer Mode</b>, which you must turn on manually.
+            <span id="p1-extra" class="hidden"><br><br><b>P1/A1 note:</b> if the live view never connects on this
+            endpoint, your firmware doesn't expose RTSPS directly — switch this camera to <b>Custom</b> and point it at
+            the <a href="https://github.com/synman/bambu-go2rtc" target="_blank" rel="noopener">bambu-go2rtc</a> helper (see README).</span>
+          </div>
+        </div>
+
+        <div id="grp-custom" class="hidden">
+          <label>go2rtc source string</label>
+          <input id="f-source" placeholder="ffmpeg:rtsp://...  |  exec:...  |  rtsp://...">
+          <div class="hint">Anything go2rtc accepts as a source. Useful for the bambu-go2rtc helper, ONVIF URLs, ffmpeg transcodes, etc.</div>
+        </div>
+
+        <div class="row">
+          <button class="primary" id="save">Save camera</button>
+          <button class="ghost hidden" id="cancel">Cancel</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Configured feeds</h3>
+        <ul class="cam-list" id="list"></ul>
+        <p class="hint" id="list-empty">Nothing yet — add one above.</p>
+      </div>
+    </div>
+  </div>
+  <script src="/static/admin.js"></script>
+</body>
+</html>

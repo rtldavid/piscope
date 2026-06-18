@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PiScope — Feed Console</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">PI<span>·</span>SCOPE</div>
+      <div class="tele">
+        <span>FEEDS <b id="t-count">0</b></span>
+        <span>NET <b id="t-online">0</b> LIVE</span>
+        <span id="t-clock">--:--:--</span>
+        <a class="gear" href="/admin">⚙ MANAGE</a>
+      </div>
+    </header>
+
+    <main class="stage" id="stage">
+      <span class="bracket tl"></span><span class="bracket tr"></span>
+      <span class="bracket bl"></span><span class="bracket br"></span>
+
+      <div class="feed-meta hidden" id="meta">
+        <span class="rec" id="rec"><span class="dot"></span><span id="rec-label">LIVE</span></span>
+        <span class="feed-name" id="feed-name">—</span>
+        <span class="feed-type" id="feed-type">—</span>
+      </div>
+
+      <img class="feed hidden" id="feed" alt="">
+      <div class="feed-index hidden" id="index"><b>01</b> / 01</div>
+
+      <div class="empty" id="empty">
+        <h2>NO FEEDS CONFIGURED</h2>
+        <p>Add your first camera in <a href="/admin">⚙ Manage</a>.</p>
+      </div>
+    </main>
+
+    <footer class="deck">
+      <button class="swap" id="prev" title="Previous feed (←)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <button class="swap" id="next" title="Next feed (→)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+      <span class="deck-info" id="deck-info">use ← / → to switch</span>
+      <span class="deck-spacer"></span>
+      <div class="dots" id="dots"></div>
+    </footer>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

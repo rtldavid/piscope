@@ -1,0 +1,22 @@
+# go2rtc — the streaming engine that sits under PiScope.
+# It ingests every camera (IP / RTSP / Bambu) and re-serves them as
+# MJPEG + WebRTC on the LAN. PiScope writes streams in dynamically via
+# the API, so the `streams:` block below normally stays empty.
+
+api:
+  listen: ":1984"        # web UI, REST API, MJPEG + WebRTC endpoints
+
+rtsp:
+  listen: ":8554"        # optional: re-expose any feed as plain RTSP for VLC etc.
+
+webrtc:
+  listen: ":8555"        # low-latency transport (used by PiScope's WebRTC mode)
+
+log:
+  level: info
+
+# Streams are registered at runtime by the PiScope backend.
+# You can also pin permanent ones here, e.g.:
+#   streams:
+#     garage: rtsp://user:pass@192.168.1.50:554/stream1
+streams: {}

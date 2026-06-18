@@ -1,0 +1,38 @@
+# PiScope — runs on your Pi and serves the console at  http://<pi-ip>:<port>/
+#
+# Just like MotionEye: it uses the Pi's own IP and a port. No extra IPs.
+# Only ONE port is published (the app); the go2rtc feed engine stays on an
+# internal network and is reached only through the app's reverse proxy.
+#
+# Change the port by setting PORT, e.g.:  PORT=8000 docker compose up -d
+
+networks:
+  piscope_internal:
+    driver: bridge
+
+services:
+  go2rtc:
+    image: alexxit/go2rtc:latest     # multi-arch, runs on Pi (arm64/armv7)
+    container_name: piscope-go2rtc
+    restart: unless-stopped
+    networks:
+      - piscope_internal             # internal only — not exposed
+    volumes:
+      - ./go2rtc.yaml:/config/go2rtc.yaml
+
+  app:
+    build: ./app
+    container_name: piscope-app
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:80"           # http://<pi-ip>:8080/  by default
+    networks:
+      - piscope_internal             # so it can reach go2rtc
+    environment:
+      - GO2RTC_URL=http://piscope-go2rtc:1984
+      - APP_PORT=80
+      - WEBRTC_ENABLED=false         # MJPEG by default; see README for low-latency mode
+    volumes:
+      - ./data:/data                 # camera list persists here
+    depends_on:
+      - go2rtc
