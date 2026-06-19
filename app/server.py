@@ -36,7 +36,7 @@ STORE = os.path.join(DATA_DIR, "cameras.json")
 # Camera types whose streams arrive as H264. go2rtc can snapshot these via
 # /api/frame.jpeg but cannot serve them via /api/stream.mjpeg (requires JPEG
 # codec). The proxy polls frame.jpeg for these types instead.
-H264_TYPES = {"bambu_x1", "bambu_p1", "rtsp", "custom"}
+H264_TYPES = {"bambu_x1", "bambu_p1", "prusa_buddy", "rtsp", "custom"}
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 app = Flask(__name__, static_folder=None)
@@ -90,6 +90,12 @@ def build_source(cam):
     if t == "rtsp":
         # Plain RTSP or RTSPS. Creds can be embedded in the URL.
         return f["url"].strip()
+
+    if t == "prusa_buddy":
+        # Prusa Buddy / PrusaLink on-board camera (Core One, XL, MK4, MINI):
+        # an unauthenticated H264 RTSP stream at rtsp://<printer-ip>/live.
+        ip = f["ip"].strip()
+        return f"rtsp://{ip}/live"
 
     if t in ("bambu_x1", "bambu_p1"):
         # All Bambu models: RTSP-over-TLS on :322 via go2rtc's rtspx scheme.

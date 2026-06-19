@@ -1,5 +1,6 @@
 const TYPE_LABEL = {
-  ip: 'IP', rtsp: 'RTSP', bambu_x1: 'BAMBU X1', bambu_p1: 'BAMBU P1/A1', custom: 'CUSTOM',
+  ip: 'IP', rtsp: 'RTSP', bambu_x1: 'BAMBU X1', bambu_p1: 'BAMBU P1/A1',
+  prusa_buddy: 'PRUSA', custom: 'CUSTOM',
 };
 const URL_HINTS = {
   ip: 'Most IP cams expose an MJPEG or snapshot URL. Check the camera manual or its web UI.',
@@ -8,7 +9,7 @@ const URL_HINTS = {
 
 // H264 sources are served via an ffmpeg transcode that can be kept warm.
 // IP cams are native MJPEG and already switch instantly, so no toggle.
-const H264_TYPES = new Set(['bambu_x1', 'bambu_p1', 'rtsp', 'custom']);
+const H264_TYPES = new Set(['bambu_x1', 'bambu_p1', 'prusa_buddy', 'rtsp', 'custom']);
 
 const $ = (id) => document.getElementById(id);
 let cameras = [];
@@ -17,6 +18,7 @@ function showGroups() {
   const t = $('f-type').value;
   $('grp-url').classList.toggle('hidden', !(t === 'ip' || t === 'rtsp'));
   $('grp-bambu').classList.toggle('hidden', !(t === 'bambu_x1' || t === 'bambu_p1'));
+  $('grp-prusa').classList.toggle('hidden', t !== 'prusa_buddy');
   $('grp-custom').classList.toggle('hidden', t !== 'custom');
   $('p1-extra').classList.toggle('hidden', t !== 'bambu_p1');
   if (URL_HINTS[t]) $('hint-url').textContent = URL_HINTS[t];
@@ -29,6 +31,7 @@ function gather() {
   let fields = {};
   if (type === 'ip' || type === 'rtsp') fields = { url: $('f-url').value.trim() };
   else if (type === 'bambu_x1' || type === 'bambu_p1') fields = { ip: $('f-ip').value.trim(), access_code: $('f-code').value.trim() };
+  else if (type === 'prusa_buddy') fields = { ip: $('f-prusa-ip').value.trim() };
   else if (type === 'custom') fields = { source: $('f-source').value.trim() };
   return { name, type, fields };
 }
@@ -37,6 +40,7 @@ function validate(c) {
   if (!c.name) return 'Give the camera a name.';
   if ((c.type === 'ip' || c.type === 'rtsp') && !c.fields.url) return 'Enter a stream URL.';
   if ((c.type === 'bambu_x1' || c.type === 'bambu_p1') && (!c.fields.ip || !c.fields.access_code)) return 'Enter the printer IP and access code.';
+  if (c.type === 'prusa_buddy' && !c.fields.ip) return 'Enter the printer IP address.';
   if (c.type === 'custom' && !c.fields.source) return 'Enter a go2rtc source string.';
   return null;
 }
@@ -59,7 +63,7 @@ $('cancel').onclick = resetForm;
 function resetForm() {
   $('edit-id').value = '';
   $('f-name').value = ''; $('f-url').value = ''; $('f-ip').value = '';
-  $('f-code').value = ''; $('f-source').value = '';
+  $('f-code').value = ''; $('f-source').value = ''; $('f-prusa-ip').value = '';
   $('f-type').value = 'ip';
   $('form-title').textContent = 'Add a camera';
   $('save').textContent = 'Save camera';
@@ -73,7 +77,7 @@ function editCam(c) {
   $('f-type').value = c.type;
   showGroups();
   if (c.fields.url) $('f-url').value = c.fields.url;
-  if (c.fields.ip) $('f-ip').value = c.fields.ip;
+  if (c.fields.ip) { $('f-ip').value = c.fields.ip; $('f-prusa-ip').value = c.fields.ip; }
   if (c.fields.access_code) $('f-code').value = c.fields.access_code;
   if (c.fields.source) $('f-source').value = c.fields.source;
   $('form-title').textContent = 'Edit camera';

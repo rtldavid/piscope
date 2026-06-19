@@ -25,7 +25,8 @@
           <option value="ip">IP camera — HTTP / MJPEG / snapshot URL</option>
           <option value="rtsp">RTSP / RTSPS stream</option>
           <option value="bambu_x1">Bambu Lab X1 / X1C / X1E</option>
-          <option value="bambu_p1">Bambu Lab P1 / P1S / A1 / A1 mini</option>
+          <option value="bambu_p1">Bambu Lab P1 / P1S / P2S / A1 / A1 mini</option>
+          <option value="prusa_buddy">Prusa Buddy Cam (Core One / XL / MK4 / MINI)</option>
           <option value="custom">Custom (raw go2rtc source)</option>
         </select>
 
@@ -42,11 +43,24 @@
           <label>Access code (LAN)</label>
           <input id="f-code" placeholder="8-digit code from the printer screen">
           <div class="bambu-note">
-            On the printer: <b>Settings → enable LAN Mode + LAN Liveview</b> (the access code is shown there).
-            On the controversial newer firmware this lives under <b>Developer Mode</b>, which you must turn on manually.
+            On the printer, open <b>Settings → LAN-only / LAN Mode</b>. You <b>don't</b> need to switch
+            <b>LAN Mode</b> on — that screen is just where the printer's <b>IP address</b> and <b>access code</b>
+            are shown. You <b>do</b> need to enable <b>LAN Liveview</b> on the same screen. On newer firmware these
+            settings live under <b>Developer Mode</b>, which you must turn on manually.
+            After enabling <b>LAN Liveview</b>, <b>reboot the printer</b> for it to take effect.
             <span id="p1-extra" class="hidden"><br><br><b>P1/A1 note:</b> if the live view never connects on this
             endpoint, your firmware doesn't expose RTSPS directly — switch this camera to <b>Custom</b> and point it at
             the <a href="https://github.com/synman/bambu-go2rtc" target="_blank" rel="noopener">bambu-go2rtc</a> helper (see README).</span>
+          </div>
+        </div>
+
+        <div id="grp-prusa" class="hidden">
+          <label>Printer IP address</label>
+          <input id="f-prusa-ip" placeholder="192.168.1.123">
+          <div class="bambu-note">
+            In the <b>Prusa mobile app</b>, open this printer's camera, tap the <b>gear icon</b> on the
+            Buddy cam, and turn on <b>RTSP stream on local network</b>. Then enter the printer's IP here —
+            PiScope streams it from <b>rtsp://&lt;ip&gt;/live</b>. Works on Core One, XL, MK4, and MINI.
           </div>
         </div>
 

@@ -3,6 +3,7 @@ const TYPE_LABEL = {
   rtsp: 'RTSP',
   bambu_x1: 'BAMBU X1',
   bambu_p1: 'BAMBU P1/A1',
+  prusa_buddy: 'PRUSA',
   custom: 'CUSTOM',
 };
 
