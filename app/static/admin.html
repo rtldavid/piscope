@@ -70,6 +70,32 @@
           <div class="hint">Anything go2rtc accepts as a source. Useful for the bambu-go2rtc helper, ONVIF URLs, ffmpeg transcodes, etc.</div>
         </div>
 
+        <div class="stats-cfg">
+          <label>Print stats source</label>
+          <select id="f-stats-source">
+            <option value="none">None — no print stats</option>
+            <option value="prusa">Prusa (PrusaLink)</option>
+          </select>
+
+          <div id="grp-stats-fields" class="hidden">
+            <label>Printer IP <span class="opt">(the printer itself — usually NOT the camera's IP)</span></label>
+            <input id="f-stats-host" placeholder="192.168.1.50">
+            <label>PrusaLink API key</label>
+            <input id="f-stats-key" type="password" autocomplete="off" placeholder="API key from PrusaLink">
+            <label class="chk chk-inline"><input type="checkbox" id="f-stats-key-show"> Show key</label>
+            <div class="checks">
+              <label class="chk"><input type="checkbox" id="f-stats-progress"> Show progress ring</label>
+              <label class="chk"><input type="checkbox" id="f-stats-eta"> Show time-left</label>
+            </div>
+            <div class="hint">
+              Read-only print progress &amp; time remaining, overlaid on the feed (bottom-right).
+              The Prusa camera and the printer have <b>different IPs</b> — enter the <b>printer's</b> IP here.
+              Find the API key on the printer at <b>Settings → Network → PrusaLink</b> (or in the PrusaLink
+              web page). Stats poll every few seconds and only appear while a print is running.
+            </div>
+          </div>
+        </div>
+
         <div class="row">
           <button class="primary" id="save">Save camera</button>
           <button class="ghost hidden" id="cancel">Cancel</button>

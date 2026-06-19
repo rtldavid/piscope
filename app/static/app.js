@@ -14,6 +14,10 @@ let cfg = { webrtc_enabled: false };
 const $ = (id) => document.getElementById(id);
 const feed = $('feed'), meta = $('meta'), empty = $('empty'), idxEl = $('index');
 
+// print-stats overlay state
+const RING_CIRC = 2 * Math.PI * 19;   // matches r="19" in index.html
+let statsTimer = null, etaTimer = null, etaLeft = null;
+
 async function boot() {
   try { cfg = await (await fetch('/api/config')).json(); } catch (_) {}
   await reload();
@@ -40,6 +44,7 @@ function showEmpty() {
   empty.classList.remove('hidden');
   feed.classList.add('hidden'); meta.classList.add('hidden'); idxEl.classList.add('hidden');
   $('nav').classList.add('hidden');
+  clearStats();
 }
 
 function show(i, force = false) {
@@ -65,6 +70,63 @@ function show(i, force = false) {
   setRec(true);
   renderDots();
   checkStatus();
+  startStats(cam);
+}
+
+// ---- print-stats overlay ----------------------------------------------------
+function clearStats() {
+  if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
+  if (etaTimer) { clearInterval(etaTimer); etaTimer = null; }
+  etaLeft = null;
+  $('stats').classList.add('hidden');
+}
+
+function fmtEta(s) {
+  s = Math.max(0, Math.floor(s));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+  return `${m}m ${String(sec).padStart(2, '0')}s`;
+}
+
+function startStats(cam) {
+  clearStats();
+  const sc = cam.stats || {};
+  if (!sc.source || sc.source === 'none' || !(sc.show_progress || sc.show_eta)) return;
+  pollStats(cam);
+  statsTimer = setInterval(() => pollStats(cam), 5000);
+  etaTimer = setInterval(() => {
+    if (etaLeft != null && etaLeft > 0) {
+      etaLeft -= 1;
+      if (sc.show_eta) $('eta-time').textContent = fmtEta(etaLeft);
+    }
+  }, 1000);
+}
+
+async function pollStats(cam) {
+  const sc = cam.stats || {};
+  let r = {};
+  try {
+    r = await (await fetch(`/api/cameras/${cam.id}/stats?_=${Date.now()}`, { cache: 'no-store' })).json();
+  } catch (_) { r = {}; }
+
+  // only show when the printer is actively reporting a job
+  const active = !r.error && r.progress != null;
+  if (!active) { $('stats').classList.add('hidden'); etaLeft = null; return; }
+
+  if (sc.show_progress) {
+    const pct = Math.max(0, Math.min(100, Number(r.progress) || 0));
+    $('ring-prog').style.strokeDasharray = RING_CIRC.toFixed(2);
+    $('ring-prog').style.strokeDashoffset = (RING_CIRC * (1 - pct / 100)).toFixed(2);
+    $('ring-pct').textContent = `${Math.round(pct)}%`;
+  }
+  $('ring').classList.toggle('hidden', !sc.show_progress);
+
+  etaLeft = (r.time_left != null) ? Number(r.time_left) : null;
+  const showEta = sc.show_eta && etaLeft != null;
+  if (showEta) $('eta-time').textContent = fmtEta(etaLeft);
+  $('eta').classList.toggle('hidden', !showEta);
+
+  $('stats').classList.toggle('hidden', !(sc.show_progress || showEta));
 }
 
 function setRec(online) {

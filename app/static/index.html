@@ -30,6 +30,20 @@
       <img class="feed hidden" id="feed" alt="">
       <div class="feed-index hidden" id="index"><b>01</b> / 01</div>
 
+      <div class="stats hidden" id="stats">
+        <div class="eta hidden" id="eta">
+          <span class="eta-time" id="eta-time"></span>
+          <span class="eta-label">left</span>
+        </div>
+        <div class="ring" id="ring">
+          <svg viewBox="0 0 44 44">
+            <circle class="ring-track" cx="22" cy="22" r="19"></circle>
+            <circle class="ring-prog" id="ring-prog" cx="22" cy="22" r="19"></circle>
+          </svg>
+          <span class="ring-pct" id="ring-pct">0%</span>
+        </div>
+      </div>
+
       <nav class="nav hidden" id="nav">
         <button class="swap" id="prev" title="Previous feed (←)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg>

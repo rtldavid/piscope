@@ -17,6 +17,12 @@ import time
 import uuid
 
 import requests
+
+try:  # PrusaLink often serves the API over self-signed HTTPS; quiet the warning
+    requests.packages.urllib3.disable_warnings()
+except Exception:
+    pass
+
 from flask import (
     Flask,
     Response,
@@ -229,6 +235,71 @@ def reconcile_warmers():
 
 
 # --------------------------------------------------------------------------- #
+# Print stats: poll each camera's printer API (read-only) and cache the latest
+# reading for the viewer overlays. Provider-based so Bambu (MQTT) and Klipper
+# (Moonraker) can drop in later behind the same {progress, time_left, state}
+# interface.
+# --------------------------------------------------------------------------- #
+STATS_POLL_INTERVAL = float(os.environ.get("STATS_POLL_INTERVAL", "5"))
+_stats_cache = {}  # cam_id -> {progress, time_left, state, ts} | {error, ts}
+
+
+def fetch_prusa(cam, sc):
+    """Read PrusaLink /api/v1/status -> progress (%), time_left (s), state."""
+    host = (sc.get("host") or cam.get("fields", {}).get("ip") or "").strip()
+    key = (sc.get("api_key") or "").strip()
+    if not host:
+        return {"error": True}
+    headers = {"X-Api-Key": key} if key else {}
+    for scheme in ("http", "https"):
+        try:
+            r = requests.get(
+                f"{scheme}://{host}/api/v1/status",
+                headers=headers, timeout=4, verify=False,
+            )
+        except requests.RequestException:
+            continue
+        if r.status_code == 200:
+            data = r.json()
+            job = data.get("job") or {}
+            printer = data.get("printer") or {}
+            return {
+                "progress": job.get("progress"),
+                "time_left": job.get("time_remaining"),
+                "state": printer.get("state"),
+            }
+    return {"error": True}
+
+
+STATS_PROVIDERS = {"prusa": fetch_prusa}
+
+
+def stats_active(sc):
+    """True if this camera's stats config should be polled."""
+    return (
+        isinstance(sc, dict)
+        and sc.get("source") in STATS_PROVIDERS
+        and bool(sc.get("show_progress") or sc.get("show_eta"))
+    )
+
+
+def _stats_loop():
+    while True:
+        for cam in load_cameras():
+            sc = cam.get("stats")
+            if not stats_active(sc):
+                _stats_cache.pop(cam["id"], None)
+                continue
+            try:
+                reading = STATS_PROVIDERS[sc["source"]](cam, sc)
+            except Exception:
+                reading = {"error": True}
+            reading["ts"] = time.time()
+            _stats_cache[cam["id"]] = reading
+        time.sleep(STATS_POLL_INTERVAL)
+
+
+# --------------------------------------------------------------------------- #
 # UI + static
 # --------------------------------------------------------------------------- #
 @app.route("/")
@@ -259,6 +330,12 @@ def list_cameras():
     return jsonify(load_cameras())
 
 
+@app.route("/api/cameras/<cam_id>/stats", methods=["GET"])
+def camera_stats(cam_id):
+    """Latest cached printer reading for the viewer overlays ({} if none)."""
+    return jsonify(_stats_cache.get(cam_id, {}))
+
+
 @app.route("/api/cameras", methods=["POST"])
 def add_camera():
     body = request.get_json(force=True)
@@ -274,6 +351,7 @@ def add_camera():
         "type": ctype,
         "fields": fields,
         "keep_warm": bool(body.get("keep_warm", False)),
+        "stats": body.get("stats") if isinstance(body.get("stats"), dict) else {},
     }
     try:
         build_source(cam)  # validate before saving
@@ -301,6 +379,8 @@ def edit_camera(cam_id):
                 cam["fields"] = body.get("fields", cam["fields"])
                 if "keep_warm" in body:
                     cam["keep_warm"] = bool(body["keep_warm"])
+                if isinstance(body.get("stats"), dict):
+                    cam["stats"] = body["stats"]
                 try:
                     build_source(cam)
                 except (KeyError, ValueError) as exc:
@@ -398,4 +478,5 @@ def proxy_webrtc():
 
 if __name__ == "__main__":
     threading.Thread(target=sync_all, daemon=True).start()
+    threading.Thread(target=_stats_loop, daemon=True).start()
     app.run(host="0.0.0.0", port=APP_PORT, threaded=True)

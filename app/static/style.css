@@ -104,11 +104,40 @@ html, body {
   padding: 2px 7px; border-radius: 3px; text-transform: uppercase;
 }
 .feed-index {
-  position: absolute; bottom: 18px; right: 22px; z-index: 3;
+  position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 3;
   font-size: 13px; letter-spacing: 2px; color: rgba(255,255,255,.7);
   text-shadow: 0 1px 6px rgba(0,0,0,.85);
 }
 .feed-index b { color: #fff; }
+
+/* print-stats overlay — bottom-right of the feed */
+.stats {
+  position: absolute; bottom: 22px; right: 26px; z-index: 4;
+  display: flex; align-items: center; gap: 22px;
+}
+.eta {
+  display: flex; flex-direction: column; align-items: center; line-height: 1.02;
+}
+.eta-time {
+  font-size: 30px; font-weight: 700; letter-spacing: .5px; color: #fff;
+  text-shadow: 0 1px 6px rgba(0,0,0,.85); white-space: nowrap;
+}
+.eta-label {
+  font-size: 14px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase;
+  color: rgba(255,255,255,.78); text-shadow: 0 1px 6px rgba(0,0,0,.85);
+}
+.ring { position: relative; width: 224px; height: 224px; }
+.ring svg { width: 224px; height: 224px; transform: rotate(-90deg); }
+.ring-track { fill: none; stroke: rgba(255,255,255,.28); stroke-width: 4; }
+.ring-prog {
+  fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round;
+  transition: stroke-dashoffset .6s ease;
+}
+.ring-pct {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 52px; font-weight: 700; color: #fff;
+  text-shadow: 0 2px 6px rgba(0,0,0,.85);
+}
 
 /* empty state */
 .empty {
@@ -221,4 +250,15 @@ button.warm.on:hover { background: var(--accent-2); border-color: var(--accent-2
   line-height: 1.6; border-radius: 0 3px 3px 0;
 }
 .bambu-note b { color: var(--text); }
+
+.stats-cfg { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line-2); }
+.opt { text-transform: none; letter-spacing: 0; color: var(--text-dim); font-weight: 400; }
+.checks { display: flex; gap: 20px; margin-top: 14px; }
+.chk {
+  display: flex; align-items: center; gap: 8px; margin: 0;
+  text-transform: none; letter-spacing: .2px; font-size: 13px; color: var(--text);
+}
+.chk input { width: auto; accent-color: var(--accent); margin: 0; }
+.chk-inline { margin-top: 8px; font-size: 12px; color: var(--text-dim); }
+
 .hidden { display: none !important; }

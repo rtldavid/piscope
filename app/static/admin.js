@@ -25,6 +25,14 @@ function showGroups() {
 }
 $('f-type').onchange = showGroups;
 
+function showStatsFields() {
+  $('grp-stats-fields').classList.toggle('hidden', $('f-stats-source').value === 'none');
+}
+$('f-stats-source').onchange = showStatsFields;
+$('f-stats-key-show').onchange = () => {
+  $('f-stats-key').type = $('f-stats-key-show').checked ? 'text' : 'password';
+};
+
 function gather() {
   const type = $('f-type').value;
   const name = $('f-name').value.trim();
@@ -33,7 +41,16 @@ function gather() {
   else if (type === 'bambu_x1' || type === 'bambu_p1') fields = { ip: $('f-ip').value.trim(), access_code: $('f-code').value.trim() };
   else if (type === 'prusa_buddy') fields = { ip: $('f-prusa-ip').value.trim() };
   else if (type === 'custom') fields = { source: $('f-source').value.trim() };
-  return { name, type, fields };
+
+  const statsSource = $('f-stats-source').value;
+  const stats = statsSource === 'none' ? { source: 'none' } : {
+    source: statsSource,
+    host: $('f-stats-host').value.trim(),
+    api_key: $('f-stats-key').value.trim(),
+    show_progress: $('f-stats-progress').checked,
+    show_eta: $('f-stats-eta').checked,
+  };
+  return { name, type, fields, stats };
 }
 
 function validate(c) {
@@ -42,6 +59,7 @@ function validate(c) {
   if ((c.type === 'bambu_x1' || c.type === 'bambu_p1') && (!c.fields.ip || !c.fields.access_code)) return 'Enter the printer IP and access code.';
   if (c.type === 'prusa_buddy' && !c.fields.ip) return 'Enter the printer IP address.';
   if (c.type === 'custom' && !c.fields.source) return 'Enter a go2rtc source string.';
+  if (c.stats && c.stats.source === 'prusa' && !c.stats.api_key) return 'Enter the PrusaLink API key, or set print stats to None.';
   return null;
 }
 
@@ -64,6 +82,9 @@ function resetForm() {
   $('edit-id').value = '';
   $('f-name').value = ''; $('f-url').value = ''; $('f-ip').value = '';
   $('f-code').value = ''; $('f-source').value = ''; $('f-prusa-ip').value = '';
+  $('f-stats-source').value = 'none'; $('f-stats-host').value = ''; $('f-stats-key').value = '';
+  $('f-stats-progress').checked = false; $('f-stats-eta').checked = false;
+  $('f-stats-key-show').checked = false; $('f-stats-key').type = 'password';
   $('f-type').value = 'ip';
   $('form-title').textContent = 'Add a camera';
   $('save').textContent = 'Save camera';
@@ -80,6 +101,14 @@ function editCam(c) {
   if (c.fields.ip) { $('f-ip').value = c.fields.ip; $('f-prusa-ip').value = c.fields.ip; }
   if (c.fields.access_code) $('f-code').value = c.fields.access_code;
   if (c.fields.source) $('f-source').value = c.fields.source;
+  const sc = c.stats || {};
+  $('f-stats-source').value = sc.source || 'none';
+  $('f-stats-host').value = sc.host || '';
+  $('f-stats-key').value = sc.api_key || '';
+  $('f-stats-progress').checked = !!sc.show_progress;
+  $('f-stats-eta').checked = !!sc.show_eta;
+  $('f-stats-key-show').checked = false; $('f-stats-key').type = 'password';
+  showStatsFields();
   $('form-title').textContent = 'Edit camera';
   $('save').textContent = 'Update camera';
   $('cancel').classList.remove('hidden');
@@ -167,5 +196,6 @@ function escapeHtml(s) {
 }
 
 showGroups();
+showStatsFields();
 load();
 setInterval(checkStatus, 6000);
