@@ -1,0 +1,6 @@
+# Runtime camera store — contains LAN access codes / credentials. Never commit.
+data/
+
+# Python
+__pycache__/
+*.pyc

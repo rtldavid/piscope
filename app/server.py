@@ -108,28 +108,45 @@ def build_source(cam):
 # --------------------------------------------------------------------------- #
 # go2rtc sync
 # --------------------------------------------------------------------------- #
+def mjpeg_stream_name(cam_id):
+    """go2rtc stream that serves cam_id as MJPEG (transcode for H264 sources)."""
+    return f"{cam_id}_mjpeg"
+
+
 def register(cam):
     src = build_source(cam)
     try:
-        # Delete first so a changed source URL fully replaces the old one.
-        requests.delete(f"{GO2RTC_URL}/api/streams", params={"src": cam["id"]}, timeout=5)
+        # PUT replaces the producer for an existing name, so a changed
+        # source URL fully overwrites the old one — no delete needed.
         requests.put(
             f"{GO2RTC_URL}/api/streams",
             params={"name": cam["id"], "src": src},
             timeout=5,
         )
+        if cam.get("type") in H264_TYPES:
+            # H264 sources expose no MJPEG track. Add a self-referencing
+            # ffmpeg transcode stream that go2rtc serves at full framerate.
+            # (go2rtc returns a cosmetic 400 on the '#' fragment but still
+            # creates the stream, so the response status is ignored here.)
+            requests.put(
+                f"{GO2RTC_URL}/api/streams",
+                params={
+                    "name": mjpeg_stream_name(cam["id"]),
+                    "src": f"ffmpeg:{cam['id']}#video=mjpeg",
+                },
+                timeout=5,
+            )
         return True
     except requests.RequestException:
         return False
 
 
 def unregister(cam_id):
-    try:
-        requests.delete(
-            f"{GO2RTC_URL}/api/streams", params={"src": cam_id}, timeout=5
-        )
-    except requests.RequestException:
-        pass
+    for name in (cam_id, mjpeg_stream_name(cam_id)):
+        try:
+            requests.delete(f"{GO2RTC_URL}/api/streams", params={"src": name}, timeout=5)
+        except requests.RequestException:
+            pass
 
 
 def sync_all(retries=30, delay=2):
@@ -256,37 +273,16 @@ def reorder():
 def proxy_mjpeg():
     src = request.args.get("src", "")
 
-    if _camera_type(src) in H264_TYPES:
-        # H264 cameras: go2rtc's stream.mjpeg endpoint requires JPEG codec.
-        # Poll frame.jpeg instead and assemble a multipart stream ourselves.
-        def generate_polled():
-            while True:
-                try:
-                    r = requests.get(
-                        f"{GO2RTC_URL}/api/frame.jpeg",
-                        params={"src": src},
-                        timeout=5,
-                    )
-                    if r.status_code == 200:
-                        frame = r.content
-                        yield (
-                            b"--frame\r\nContent-Type: image/jpeg\r\n"
-                            + f"Content-Length: {len(frame)}\r\n\r\n".encode()
-                        )
-                        yield frame
-                        yield b"\r\n"
-                except Exception:
-                    pass
-                time.sleep(0.1)  # ~10 fps
+    # H264 cameras have no MJPEG track — serve their transcode stream instead.
+    # IP cameras (native MJPEG) stream straight from their base stream.
+    stream = mjpeg_stream_name(src) if _camera_type(src) in H264_TYPES else src
 
-        return Response(
-            stream_with_context(generate_polled()),
-            content_type="multipart/x-mixed-replace;boundary=frame",
+    try:
+        upstream = requests.get(
+            f"{GO2RTC_URL}/api/stream.mjpeg", params={"src": stream}, stream=True, timeout=10
         )
-
-    upstream = requests.get(
-        f"{GO2RTC_URL}/api/stream.mjpeg", params={"src": src}, stream=True, timeout=10
-    )
+    except requests.RequestException:
+        abort(502)
     ctype = upstream.headers.get("Content-Type", "multipart/x-mixed-replace")
 
     def generate():
