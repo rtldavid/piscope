@@ -6,6 +6,10 @@ const URL_HINTS = {
   rtsp: 'Embed credentials in the URL if needed: rtsp://user:pass@192.168.1.40:554/Streaming/Channels/101',
 };
 
+// H264 sources are served via an ffmpeg transcode that can be kept warm.
+// IP cams are native MJPEG and already switch instantly, so no toggle.
+const H264_TYPES = new Set(['bambu_x1', 'bambu_p1', 'rtsp', 'custom']);
+
 const $ = (id) => document.getElementById(id);
 let cameras = [];
 
@@ -78,6 +82,15 @@ function editCam(c) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+async function toggleWarm(c) {
+  await fetch(`/api/cameras/${c.id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ keep_warm: !c.keep_warm }),
+  });
+  load();
+}
+
 async function removeCam(c) {
   if (!confirm(`Delete "${c.name}"?`)) return;
   await fetch(`/api/cameras/${c.id}`, { method: 'DELETE' });
@@ -108,16 +121,24 @@ function render() {
   cameras.forEach((c, i) => {
     const li = document.createElement('li');
     li.className = 'cam-item';
+    const warmBtn = H264_TYPES.has(c.type)
+      ? `<button class="ghost warm ${c.keep_warm ? 'on' : ''}" data-warm
+           title="Keep this stream warm for instant switching (uses ~1 CPU core while on)">
+           WARM ${c.keep_warm ? '●' : '○'}</button>`
+      : '';
     li.innerHTML = `
       <span class="stat" id="st-${c.id}"></span>
       <span class="nm">${escapeHtml(c.name)}</span>
       <span class="tg">${TYPE_LABEL[c.type] || c.type}</span>
       <span class="actions">
+        ${warmBtn}
         <button class="ghost" data-up>▲</button>
         <button class="ghost" data-down>▼</button>
         <button class="ghost" data-edit>Edit</button>
         <button class="danger" data-del>Delete</button>
       </span>`;
+    const wb = li.querySelector('[data-warm]');
+    if (wb) wb.onclick = () => toggleWarm(c);
     li.querySelector('[data-up]').onclick = () => move(i, -1);
     li.querySelector('[data-down]').onclick = () => move(i, 1);
     li.querySelector('[data-edit]').onclick = () => editCam(c);

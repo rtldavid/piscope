@@ -155,6 +155,7 @@ def sync_all(retries=30, delay=2):
     for _ in range(retries):
         ok = all(register(c) for c in cams) if cams else _go2rtc_up()
         if ok:
+            reconcile_warmers()
             return
         time.sleep(delay)
 
@@ -165,6 +166,60 @@ def _go2rtc_up():
         return True
     except requests.RequestException:
         return False
+
+
+# --------------------------------------------------------------------------- #
+# Keep-warm: hold a persistent consumer on a camera's MJPEG transcode so
+# go2rtc never tears it down. Switching to that feed is then instant, at the
+# cost of running its ffmpeg transcode continuously (~1 core per H264 cam).
+# Opt-in per camera via the `keep_warm` flag; only meaningful for H264 types
+# (ip cams are native MJPEG and already switch instantly).
+# --------------------------------------------------------------------------- #
+_warmers = {}  # cam_id -> threading.Event used to stop its warmer thread
+_warm_lock = threading.Lock()
+
+
+def _warm_loop(cam_id, stop):
+    """Hold an open MJPEG consumer on the transcode, reconnecting if dropped."""
+    stream = mjpeg_stream_name(cam_id)
+    while not stop.is_set():
+        try:
+            resp = requests.get(
+                f"{GO2RTC_URL}/api/stream.mjpeg",
+                params={"src": stream},
+                stream=True,
+                timeout=10,
+            )
+            for _chunk in resp.iter_content(chunk_size=65536):
+                if stop.is_set():
+                    break
+            resp.close()
+        except requests.RequestException:
+            pass
+        stop.wait(2)  # brief backoff before reconnecting
+
+
+def reconcile_warmers():
+    """Start/stop warmer threads so they match each camera's keep_warm flag."""
+    cams = {c["id"]: c for c in load_cameras()}
+    with _warm_lock:
+        # Stop warmers whose camera is gone or no longer wants to stay warm.
+        for cam_id in list(_warmers):
+            cam = cams.get(cam_id)
+            if not (cam and cam.get("keep_warm") and cam.get("type") in H264_TYPES):
+                _warmers.pop(cam_id).set()
+        # Start warmers for cameras that opted in.
+        for cam in cams.values():
+            if (
+                cam.get("keep_warm")
+                and cam.get("type") in H264_TYPES
+                and cam["id"] not in _warmers
+            ):
+                stop = threading.Event()
+                _warmers[cam["id"]] = stop
+                threading.Thread(
+                    target=_warm_loop, args=(cam["id"], stop), daemon=True
+                ).start()
 
 
 # --------------------------------------------------------------------------- #
@@ -207,7 +262,13 @@ def add_camera():
     if not name or not ctype:
         abort(400, "name and type are required")
 
-    cam = {"id": slugify(name), "name": name, "type": ctype, "fields": fields}
+    cam = {
+        "id": slugify(name),
+        "name": name,
+        "type": ctype,
+        "fields": fields,
+        "keep_warm": bool(body.get("keep_warm", False)),
+    }
     try:
         build_source(cam)  # validate before saving
     except (KeyError, ValueError) as exc:
@@ -218,6 +279,7 @@ def add_camera():
         cams.append(cam)
         save_cameras(cams)
     register(cam)
+    reconcile_warmers()
     return jsonify(cam), 201
 
 
@@ -231,12 +293,15 @@ def edit_camera(cam_id):
                 cam["name"] = (body.get("name") or cam["name"]).strip()
                 cam["type"] = body.get("type", cam["type"])
                 cam["fields"] = body.get("fields", cam["fields"])
+                if "keep_warm" in body:
+                    cam["keep_warm"] = bool(body["keep_warm"])
                 try:
                     build_source(cam)
                 except (KeyError, ValueError) as exc:
                     abort(400, f"invalid camera definition: {exc}")
                 save_cameras(cams)
                 register(cam)
+                reconcile_warmers()
                 return jsonify(cam)
     abort(404)
 
@@ -250,6 +315,7 @@ def delete_camera(cam_id):
             abort(404)
         save_cameras(remaining)
     unregister(cam_id)
+    reconcile_warmers()
     return "", 204
 
 

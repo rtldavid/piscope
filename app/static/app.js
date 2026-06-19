@@ -38,7 +38,7 @@ async function reload() {
 function showEmpty() {
   empty.classList.remove('hidden');
   feed.classList.add('hidden'); meta.classList.add('hidden'); idxEl.classList.add('hidden');
-  $('deck-info').textContent = 'no feeds';
+  $('nav').classList.add('hidden');
 }
 
 function show(i, force = false) {
@@ -49,13 +49,13 @@ function show(i, force = false) {
 
   empty.classList.add('hidden');
   feed.classList.remove('hidden'); meta.classList.remove('hidden'); idxEl.classList.remove('hidden');
+  $('nav').classList.remove('hidden');
 
   $('feed-name').textContent = cam.name;
   $('feed-type').textContent = TYPE_LABEL[cam.type] || cam.type;
   const n = String(current + 1).padStart(2, '0');
   const total = String(cameras.length).padStart(2, '0');
   idxEl.innerHTML = `<b>${n}</b> / ${total}`;
-  $('deck-info').textContent = `${cam.name} — ${TYPE_LABEL[cam.type] || cam.type}`;
 
   // cache-bust so switching back re-opens a fresh MJPEG connection
   feed.src = `/proxy/stream.mjpeg?src=${encodeURIComponent(cam.id)}&_=${Date.now()}`;
