@@ -1,0 +1,15 @@
+[Unit]
+Description=PiScope camera feed appliance
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/pi/piscope
+ExecStart=/home/pi/piscope/start.sh
+ExecStop=/usr/bin/docker compose down
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
