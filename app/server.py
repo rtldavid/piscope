@@ -33,6 +33,11 @@ WEBRTC_ENABLED = os.environ.get("WEBRTC_ENABLED", "false").lower() == "true"
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 STORE = os.path.join(DATA_DIR, "cameras.json")
 
+# Camera types whose streams arrive as H264. go2rtc can snapshot these via
+# /api/frame.jpeg but cannot serve them via /api/stream.mjpeg (requires JPEG
+# codec). The proxy polls frame.jpeg for these types instead.
+H264_TYPES = {"bambu_x1", "bambu_p1", "rtsp", "custom"}
+
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 app = Flask(__name__, static_folder=None)
 
@@ -63,6 +68,13 @@ def slugify(name):
     return f"{base}_{uuid.uuid4().hex[:6]}"
 
 
+def _camera_type(cam_id):
+    for cam in load_cameras():
+        if cam["id"] == cam_id:
+            return cam.get("type")
+    return None
+
+
 # --------------------------------------------------------------------------- #
 # Camera type -> go2rtc source string
 # --------------------------------------------------------------------------- #
@@ -79,18 +91,9 @@ def build_source(cam):
         # Plain RTSP or RTSPS. Creds can be embedded in the URL.
         return f["url"].strip()
 
-    if t == "bambu_x1":
-        # X1 / X1C / X1E expose RTSP-over-TLS on :322. go2rtc wants the
-        # 'rtspx' scheme for Bambu's TLS handshake.
-        ip = f["ip"].strip()
-        code = f["access_code"].strip()
-        return f"rtspx://bblp:{code}@{ip}:322/streaming/live/1"
-
-    if t == "bambu_p1":
-        # P1 / P1S / A1 / A1 mini. Newer firmware in LAN "Developer Mode"
-        # often answers on the same :322 RTSPS endpoint; if your model does
-        # not, switch this camera to "Custom" and point it at the
-        # bambu-go2rtc helper (see README).
+    if t in ("bambu_x1", "bambu_p1"):
+        # All Bambu models: RTSP-over-TLS on :322 via go2rtc's rtspx scheme.
+        # P-series requires LAN Mode + LAN Liveview (Developer Mode on newer firmware).
         ip = f["ip"].strip()
         code = f["access_code"].strip()
         return f"rtspx://bblp:{code}@{ip}:322/streaming/live/1"
@@ -108,6 +111,8 @@ def build_source(cam):
 def register(cam):
     src = build_source(cam)
     try:
+        # Delete first so a changed source URL fully replaces the old one.
+        requests.delete(f"{GO2RTC_URL}/api/streams", params={"src": cam["id"]}, timeout=5)
         requests.put(
             f"{GO2RTC_URL}/api/streams",
             params={"name": cam["id"], "src": src},
@@ -130,7 +135,7 @@ def unregister(cam_id):
 def sync_all(retries=30, delay=2):
     """Push every stored camera into go2rtc, retrying until it's reachable."""
     cams = load_cameras()
-    for attempt in range(retries):
+    for _ in range(retries):
         ok = all(register(c) for c in cams) if cams else _go2rtc_up()
         if ok:
             return
@@ -250,6 +255,35 @@ def reorder():
 @app.route("/proxy/stream.mjpeg")
 def proxy_mjpeg():
     src = request.args.get("src", "")
+
+    if _camera_type(src) in H264_TYPES:
+        # H264 cameras: go2rtc's stream.mjpeg endpoint requires JPEG codec.
+        # Poll frame.jpeg instead and assemble a multipart stream ourselves.
+        def generate_polled():
+            while True:
+                try:
+                    r = requests.get(
+                        f"{GO2RTC_URL}/api/frame.jpeg",
+                        params={"src": src},
+                        timeout=5,
+                    )
+                    if r.status_code == 200:
+                        frame = r.content
+                        yield (
+                            b"--frame\r\nContent-Type: image/jpeg\r\n"
+                            + f"Content-Length: {len(frame)}\r\n\r\n".encode()
+                        )
+                        yield frame
+                        yield b"\r\n"
+                except Exception:
+                    pass
+                time.sleep(0.1)  # ~10 fps
+
+        return Response(
+            stream_with_context(generate_polled()),
+            content_type="multipart/x-mixed-replace;boundary=frame",
+        )
+
     upstream = requests.get(
         f"{GO2RTC_URL}/api/stream.mjpeg", params={"src": src}, stream=True, timeout=10
     )
