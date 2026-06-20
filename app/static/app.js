@@ -91,7 +91,7 @@ function fmtEta(s) {
 function startStats(cam) {
   clearStats();
   const sc = cam.stats || {};
-  if (!sc.source || sc.source === 'none' || !(sc.show_progress || sc.show_eta)) return;
+  if (!sc.source || sc.source === 'none' || !(sc.show_progress || sc.show_eta || sc.show_bed)) return;
   pollStats(cam);
   statsTimer = setInterval(() => pollStats(cam), 5000);
   etaTimer = setInterval(() => {
@@ -109,24 +109,32 @@ async function pollStats(cam) {
     r = await (await fetch(`/api/cameras/${cam.id}/stats?_=${Date.now()}`, { cache: 'no-store' })).json();
   } catch (_) { r = {}; }
 
-  // only show when the printer is actively reporting a job
-  const active = !r.error && r.progress != null;
-  if (!active) { $('stats').classList.add('hidden'); etaLeft = null; return; }
+  const ok = !r.error;
+  const printing = ok && r.progress != null;
 
-  if (sc.show_progress) {
+  // progress ring + time-left only make sense during an active print
+  const showRing = sc.show_progress && printing;
+  if (showRing) {
     const pct = Math.max(0, Math.min(100, Number(r.progress) || 0));
     $('ring-prog').style.strokeDasharray = RING_CIRC.toFixed(2);
     $('ring-prog').style.strokeDashoffset = (RING_CIRC * (1 - pct / 100)).toFixed(2);
     $('ring-pct').textContent = `${Math.round(pct)}%`;
   }
-  $('ring').classList.toggle('hidden', !sc.show_progress);
+  $('ring').classList.toggle('hidden', !showRing);
 
-  etaLeft = (r.time_left != null) ? Number(r.time_left) : null;
+  etaLeft = (printing && r.time_left != null) ? Number(r.time_left) : null;
   const showEta = sc.show_eta && etaLeft != null;
   if (showEta) $('eta-time').textContent = fmtEta(etaLeft);
   $('eta').classList.toggle('hidden', !showEta);
 
-  $('stats').classList.toggle('hidden', !(sc.show_progress || showEta));
+  // bed temp shows whenever the printer is reachable — print running or not
+  const bed = (ok && r.bed_temp != null) ? Number(r.bed_temp) : null;
+  const showBed = sc.show_bed && bed != null;
+  if (showBed) $('bed-temp').textContent = `${Math.round(bed)}°C`;
+  $('bed').classList.toggle('hidden', !showBed);
+
+  $('stats-text').classList.toggle('hidden', !(showEta || showBed));
+  $('stats').classList.toggle('hidden', !(showRing || showEta || showBed));
 }
 
 function setRec(online) {
@@ -160,7 +168,8 @@ async function checkStatus() {
 }
 
 function tickClock() {
-  $('t-clock').textContent = new Date().toLocaleTimeString('en-GB');
+  // Pinned to LA (Pacific) time regardless of the viewing device's timezone.
+  $('t-clock').textContent = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Los_Angeles' });
 }
 
 $('prev').onclick = () => show(current - 1);
