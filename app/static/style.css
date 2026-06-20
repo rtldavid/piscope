@@ -69,6 +69,7 @@ html, body {
   display: flex; align-items: center; justify-content: center;
   background: #000;
   overflow: hidden;
+  container-type: size;   /* lets the stats overlay size against the stream height */
 }
 .feed {
   width: 100%; height: 100%; object-fit: contain;
@@ -113,21 +114,25 @@ html, body {
 /* print-stats overlay — bottom-right of the feed */
 .stats {
   position: absolute; bottom: 22px; right: 26px; z-index: 4;
-  display: flex; align-items: center; gap: 22px;
+  display: flex; align-items: center;
+  /* constant 224px, but never taller than half the stream; everything below
+     scales off this so the ring + timer stay proportional at any window size */
+  --ring-size: min(224px, 50cqh);
+  gap: calc(var(--ring-size) * 0.10);
 }
 .eta {
   display: flex; flex-direction: column; align-items: center; line-height: 1.02;
 }
 .eta-time {
-  font-size: 30px; font-weight: 700; letter-spacing: .5px; color: #fff;
-  text-shadow: 0 1px 6px rgba(0,0,0,.85); white-space: nowrap;
+  font-size: calc(var(--ring-size) * 0.134); font-weight: 700; letter-spacing: .5px;
+  color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.85); white-space: nowrap;
 }
 .eta-label {
-  font-size: 14px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase;
-  color: rgba(255,255,255,.78); text-shadow: 0 1px 6px rgba(0,0,0,.85);
+  font-size: calc(var(--ring-size) * 0.0625); font-weight: 600; letter-spacing: 2px;
+  text-transform: uppercase; color: rgba(255,255,255,.78); text-shadow: 0 1px 6px rgba(0,0,0,.85);
 }
-.ring { position: relative; width: 224px; height: 224px; }
-.ring svg { width: 224px; height: 224px; transform: rotate(-90deg); }
+.ring { position: relative; width: var(--ring-size); height: var(--ring-size); }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .ring-track { fill: none; stroke: rgba(255,255,255,.28); stroke-width: 4; }
 .ring-prog {
   fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round;
@@ -135,7 +140,7 @@ html, body {
 }
 .ring-pct {
   position: absolute; inset: 0; display: grid; place-items: center;
-  font-size: 52px; font-weight: 700; color: #fff;
+  font-size: calc(var(--ring-size) * 0.232); font-weight: 700; color: #fff;
   text-shadow: 0 2px 6px rgba(0,0,0,.85);
 }
 
