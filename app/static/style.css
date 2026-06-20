@@ -33,6 +33,7 @@ html, body {
 .app {
   position: relative; z-index: 1;
   height: 100vh;
+  height: 100dvh;   /* avoid mobile browser-chrome clipping */
   display: grid;
   grid-template-rows: auto 1fr;
 }
@@ -41,6 +42,8 @@ html, body {
 .topbar {
   display: flex; align-items: center; gap: 18px;
   padding: 14px 22px;
+  /* keep the bar below the phone status bar / notch in standalone PWA mode */
+  padding-top: calc(14px + env(safe-area-inset-top));
   background: var(--chrome);
   border-bottom: 1px solid var(--line);
   color: var(--text);
@@ -179,7 +182,7 @@ html, body {
 .dots i.on { background: var(--accent); box-shadow: 0 0 0 2px rgba(255,255,255,.25), 0 1px 3px rgba(0,0,0,.6); }
 
 /* ============================ ADMIN (settings) ============================ */
-.admin { position: relative; z-index: 1; height: 100vh; overflow-y: auto; background: var(--bg); }
+.admin { position: relative; z-index: 1; height: 100vh; height: 100dvh; overflow-y: auto; background: var(--bg); }
 .admin-wrap { max-width: 880px; margin: 0 auto; padding: 40px 24px 80px; }
 .admin h1 {
   font-weight: 700; letter-spacing: .5px;
@@ -265,4 +268,79 @@ button.warm.on:hover { background: var(--accent-2); border-color: var(--accent-2
 .chk input { width: auto; accent-color: var(--accent); margin: 0; }
 .chk-inline { margin-top: 8px; font-size: 12px; color: var(--text-dim); }
 
+/* remote-access guide page */
+.hint-link { display: inline-block; margin-top: 6px; color: var(--accent); font-size: 13px; text-decoration: none; }
+.hint-link:hover { text-decoration: underline; }
+.cmd {
+  display: flex; align-items: center; gap: 10px; margin: 8px 0;
+  background: var(--panel-2); border: 1px solid var(--line-2);
+  border-radius: 4px; padding: 9px 12px;
+}
+.cmd code { flex: 1; font-family: ui-monospace, monospace; font-size: 13px; color: var(--text); word-break: break-all; }
+.cmd button { padding: 6px 12px; font-size: 11px; }
+.qr-wrap { display: flex; align-items: center; gap: 18px; margin-top: 18px; flex-wrap: wrap; }
+.qr { width: 180px; height: 180px; flex: 0 0 auto; background: #fff; border-radius: 6px; padding: 8px; }
+.qr:empty { display: none; }
+.qr img { width: 100%; height: 100%; display: block; }
+.qr-wrap .hint { flex: 1; min-width: 180px; margin: 0; }
+.topbar .gear + .gear { margin-left: 0; }
+
 .hidden { display: none !important; }
+
+/* ============================ MOBILE ============================ */
+@media (max-width: 600px) {
+  .topbar { padding: calc(11px + env(safe-area-inset-top)) 14px 11px; gap: 10px; flex-wrap: wrap; }
+  .brand { font-size: 16px; }
+  .tele { gap: 12px; font-size: 11px; }
+  .tele #t-clock { display: none; }            /* save room on narrow screens */
+  .gear { padding: 5px 9px; }
+  .swap { width: 62px; height: 52px; }
+  .swap svg { width: 26px; height: 26px; }
+  .admin-wrap { padding: 28px 16px 64px; }
+  .admin h1 { font-size: 21px; }
+  /* manage page: let a feed row's controls wrap instead of overflowing */
+  .cam-item { flex-wrap: wrap; row-gap: 10px; }
+  .cam-item .nm { flex: 1 1 auto; min-width: 0; word-break: break-word; }
+  .cam-item .actions { flex-wrap: wrap; justify-content: flex-end; flex-basis: 100%; }
+  .card { padding: 18px 16px; }
+  .qr { width: 150px; height: 150px; }
+  /* keep the bottom overlays clear of the home indicator */
+  .nav { bottom: calc(18px + env(safe-area-inset-bottom)); }
+  .stats { bottom: calc(22px + env(safe-area-inset-bottom)); }
+  .feed-index { bottom: calc(18px + env(safe-area-inset-bottom)); }
+}
+
+/* Portrait phones: video pinned to the top; the black space below it is two
+   stacked rows that split it 50/50 and scale to fill it —
+     row 1: print stats (time-left on the LEFT, ring on the RIGHT)
+     row 2: the prev/next arrows.
+   Feed name + tab dots stay overlaid on the video itself. */
+@media (orientation: portrait) and (max-width: 600px) {
+  .stage {
+    display: flex; flex-direction: column;
+    justify-content: flex-start; align-items: stretch;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+  .feed { flex: 0 0 auto; width: 100%; height: auto; }
+  .feed-index { display: none; }               /* the dots already show position */
+
+  /* row 1 — stats: time-left text on the left, ring on the right (same row) */
+  .stats {
+    position: static; transform: none;
+    flex: 1 1 0;                                /* shares the black space ... */
+    display: flex; flex-direction: row; align-items: center; justify-content: center;
+    gap: 5vw;
+    container-type: size;                       /* ... and scales to fill its half */
+    --ring-size: min(44vw, 84cqh);
+  }
+
+  /* row 2 — the prev/next arrows */
+  .nav {
+    position: static;
+    flex: 1 1 0;                                /* equal share with the stats row */
+    display: flex; align-items: center; justify-content: center; gap: 8vw;
+    container-type: size;
+  }
+  .swap { width: min(38vw, 84cqh); height: min(38vw, 84cqh); }
+  .swap svg { width: 46%; height: 46%; }
+}

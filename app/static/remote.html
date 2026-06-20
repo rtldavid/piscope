@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PiScope — Remote Access</title>
+  <meta name="theme-color" content="#2b2b2b">
+  <link rel="icon" href="/static/icons/favicon.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="admin">
+    <div class="admin-wrap">
+      <a class="back" href="/admin">← BACK TO MANAGE</a>
+      <h1 style="margin-top:14px">REMOTE ACCESS</h1>
+      <p class="sub">Use PiScope from anywhere on your phone — installed like an app, reached
+        privately over Tailscale (a mesh VPN; no ports opened, nothing public).</p>
+
+      <div class="card">
+        <h3>1 · Turn on HTTPS in Tailscale</h3>
+        <p class="hint">One-time, in the Tailscale admin console: enable <b>MagicDNS</b> and
+          <b>HTTPS certificates</b> (both free). These let Tailscale issue the certificate that
+          makes PiScope installable as an app.</p>
+        <a class="hint-link" href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener">
+          Open Tailscale DNS settings ↗</a>
+      </div>
+
+      <div class="card">
+        <h3>2 · Expose PiScope (run on the Pi)</h3>
+        <p class="hint">First time — installs Tailscale, joins your tailnet, and serves HTTPS:</p>
+        <div class="cmd"><code id="cmd1">./tailscale-setup.sh</code>
+          <button class="ghost copy" data-copy="cmd1">Copy</button></div>
+        <p class="hint">Already on Tailscale? Just expose the app:</p>
+        <div class="cmd"><code id="cmd2">sudo tailscale serve --bg http://localhost:8080</code>
+          <button class="ghost copy" data-copy="cmd2">Copy</button></div>
+      </div>
+
+      <div class="card">
+        <h3>3 · Your PiScope URL</h3>
+        <label>HTTPS URL <span class="opt">(shown by <code>tailscale serve status</code>)</span></label>
+        <input id="url" placeholder="https://your-pi.your-tailnet.ts.net/">
+        <div class="row">
+          <button class="primary" id="save">Save</button>
+          <button class="ghost" id="open">Open ↗</button>
+          <button class="ghost copy" data-copy="url">Copy</button>
+        </div>
+        <div class="qr-wrap">
+          <div class="qr" id="qr"></div>
+          <p class="hint" id="qr-hint">Enter your URL above to get a QR code. Scan it with your
+            phone's camera to open PiScope, then <b>Add to Home Screen / Install</b>.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>4 · On your phone</h3>
+        <p class="hint">Install the <b>Tailscale app</b> and sign into the <b>same</b> tailnet.
+          Open the URL (scan the QR), then use <b>Add to Home Screen</b> (iOS Safari) or
+          <b>Install app</b> (Android Chrome). PiScope opens full-screen like a native app.</p>
+      </div>
+    </div>
+  </div>
+  <script src="/static/remote.js"></script>
+</body>
+</html>

@@ -171,3 +171,8 @@ document.addEventListener('keydown', (e) => {
 });
 
 boot();
+
+// PWA: register the root-scoped service worker (no-op on http:// non-localhost).
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}

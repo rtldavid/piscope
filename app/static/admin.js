@@ -223,3 +223,8 @@ showGroups();
 showStatsFields();
 load();
 setInterval(checkStatus, 6000);
+
+// PWA: register the root-scoped service worker.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}

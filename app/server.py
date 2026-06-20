@@ -22,6 +22,11 @@ try:
 except Exception:  # pragma: no cover - Bambu stats degrade gracefully if missing
     mqtt = None
 
+try:
+    import qrcode
+except Exception:  # pragma: no cover - QR endpoint degrades if missing
+    qrcode = None
+
 import requests
 
 try:  # PrusaLink often serves the API over self-signed HTTPS; quiet the warning
@@ -44,6 +49,7 @@ APP_PORT = int(os.environ.get("APP_PORT", "80"))
 WEBRTC_ENABLED = os.environ.get("WEBRTC_ENABLED", "false").lower() == "true"
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 STORE = os.path.join(DATA_DIR, "cameras.json")
+REMOTE_STORE = os.path.join(DATA_DIR, "remote.json")
 
 # Camera types whose streams arrive as H264. go2rtc's /api/stream.mjpeg can't
 # serve raw H264 (it needs a JPEG codec), so for these types `register` adds a
@@ -460,6 +466,80 @@ def admin():
 @app.route("/static/<path:path>")
 def static_files(path):
     return send_from_directory(STATIC_DIR, path)
+
+
+# PWA: the service worker is served from the root so it can control the whole
+# app (a worker under /static/ would only scope to /static/).
+@app.route("/sw.js")
+def service_worker():
+    resp = send_from_directory(STATIC_DIR, "sw.js")
+    resp.headers["Service-Worker-Allowed"] = "/"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.route("/manifest.webmanifest")
+def manifest():
+    return send_from_directory(
+        STATIC_DIR, "manifest.webmanifest", mimetype="application/manifest+json"
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Remote access guide (Tailscale setup + the tailnet URL as a scannable QR)
+# --------------------------------------------------------------------------- #
+@app.route("/remote")
+def remote_page():
+    return send_from_directory(STATIC_DIR, "remote.html")
+
+
+def _load_remote():
+    try:
+        with open(REMOTE_STORE, "r", encoding="utf-8") as fh:
+            return json.load(fh)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+@app.route("/api/remote", methods=["GET"])
+def get_remote():
+    return jsonify(_load_remote())
+
+
+@app.route("/api/remote", methods=["POST"])
+def set_remote():
+    url = (request.get_json(force=True).get("url") or "").strip()
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = REMOTE_STORE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump({"url": url}, fh)
+    os.replace(tmp, REMOTE_STORE)
+    return jsonify({"url": url})
+
+
+@app.route("/remote/qr.svg")
+def remote_qr():
+    data = request.args.get("data", "").strip()
+    if not data or qrcode is None:
+        abort(404)
+    qr = qrcode.QRCode(border=2, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    qr.add_data(data)
+    qr.make(fit=True)
+    matrix = qr.get_matrix()
+    n = len(matrix)
+    cells = "".join(
+        f'<rect x="{x}" y="{y}" width="1" height="1"/>'
+        for y, row in enumerate(matrix)
+        for x, on in enumerate(row)
+        if on
+    )
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}" '
+        f'width="100%" height="100%" shape-rendering="crispEdges">'
+        f'<rect width="{n}" height="{n}" fill="#ffffff"/>'
+        f'<g fill="#111111">{cells}</g></svg>'
+    )
+    return Response(svg, mimetype="image/svg+xml")
 
 
 @app.route("/api/config")
