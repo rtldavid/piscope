@@ -380,7 +380,38 @@ def fetch_bambu(cam, sc):
     }
 
 
-STATS_PROVIDERS = {"prusa": fetch_prusa, "bambu": fetch_bambu}
+def fetch_klipper(cam, sc):
+    """Read Moonraker /printer/objects/query -> progress (%), time_left (s), state."""
+    host = (sc.get("host") or cam.get("fields", {}).get("ip") or "").strip()
+    if not host:
+        return {"error": True}
+    if ":" not in host:
+        host = f"{host}:7125"          # Moonraker's default port
+    key = (sc.get("api_key") or "").strip()
+    headers = {"X-Api-Key": key} if key else {}
+    url = f"http://{host}/printer/objects/query?print_stats&display_status&virtual_sdcard"
+    try:
+        r = requests.get(url, headers=headers, timeout=4)
+    except requests.RequestException:
+        return {"error": True}
+    if r.status_code != 200:
+        return {"error": True}
+    status = ((r.json() or {}).get("result") or {}).get("status") or {}
+    ps = status.get("print_stats") or {}
+    progress = (status.get("display_status") or {}).get("progress")
+    if progress is None:
+        progress = (status.get("virtual_sdcard") or {}).get("progress")
+    state = ps.get("state")            # printing | paused | complete | standby | error
+    active = state in ("printing", "paused")
+    if not (active and progress is not None):
+        return {"progress": None, "time_left": None, "state": state}
+    # Moonraker has no native ETA; estimate from elapsed time and file progress.
+    pd = ps.get("print_duration") or 0
+    time_left = int(pd * (1 - progress) / progress) if progress > 0.01 else None
+    return {"progress": round(progress * 100, 1), "time_left": time_left, "state": state}
+
+
+STATS_PROVIDERS = {"prusa": fetch_prusa, "bambu": fetch_bambu, "klipper": fetch_klipper}
 
 
 def stats_active(sc):

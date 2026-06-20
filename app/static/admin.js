@@ -25,17 +25,24 @@ function showGroups() {
 }
 $('f-type').onchange = showGroups;
 
+const STATS_UI = {
+  prusa:   { label: 'PrusaLink API key',          ph: 'API key from PrusaLink',           note: '(the printer itself — usually NOT the camera IP)' },
+  bambu:   { label: 'Bambu access code',          ph: 'blank = reuse the camera’s access code', note: '(same as the camera IP — the Bambu printer)' },
+  klipper: { label: 'Moonraker API key (optional)', ph: 'usually leave blank',             note: '(the Moonraker host, e.g. a Pi — add :port if not 7125)' },
+};
+
 function showStatsFields() {
   const src = $('f-stats-source').value;
-  const isBambu = src === 'bambu';
   $('grp-stats-fields').classList.toggle('hidden', src === 'none');
   $('stats-hint-prusa').classList.toggle('hidden', src !== 'prusa');
-  $('stats-hint-bambu').classList.toggle('hidden', !isBambu);
-  $('stats-cred-label').textContent = isBambu ? 'Bambu access code' : 'PrusaLink API key';
-  $('f-stats-key').placeholder = isBambu ? 'blank = reuse the camera’s access code' : 'API key from PrusaLink';
-  $('stats-host-note').textContent = isBambu
-    ? '(same as the camera IP — the Bambu printer)'
-    : '(the printer itself — usually NOT the camera IP)';
+  $('stats-hint-bambu').classList.toggle('hidden', src !== 'bambu');
+  $('stats-hint-klipper').classList.toggle('hidden', src !== 'klipper');
+  const ui = STATS_UI[src];
+  if (ui) {
+    $('stats-cred-label').textContent = ui.label;
+    $('f-stats-key').placeholder = ui.ph;
+    $('stats-host-note').textContent = ui.note;
+  }
 }
 $('f-stats-source').onchange = showStatsFields;
 $('f-stats-key-show').onchange = () => {
@@ -75,6 +82,7 @@ function validate(c) {
   if (c.type === 'custom' && !c.fields.source) return 'Enter a go2rtc source string.';
   if (c.stats && c.stats.source === 'prusa' && !c.stats.api_key) return 'Enter the PrusaLink API key, or set print stats to None.';
   if (c.stats && c.stats.source === 'bambu' && !c.stats.access_code && !(c.fields && c.fields.access_code)) return 'Enter the Bambu access code, or use a Bambu camera preset that already has it.';
+  if (c.stats && c.stats.source === 'klipper' && !c.stats.host && !(c.fields && c.fields.ip)) return 'Enter the Moonraker host (IP).';
   return null;
 }
 

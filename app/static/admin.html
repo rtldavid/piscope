@@ -76,6 +76,7 @@
             <option value="none">None — no print stats</option>
             <option value="prusa">Prusa (PrusaLink)</option>
             <option value="bambu">Bambu Lab (LAN)</option>
+            <option value="klipper">Klipper (Moonraker)</option>
           </select>
 
           <div id="grp-stats-fields" class="hidden">
@@ -100,6 +101,12 @@
               preset you can <b>leave the access code blank</b> to reuse the one already entered. Needs
               <b>LAN Liveview / Developer Mode</b> enabled. The printer serial is auto-discovered; stats
               only appear while a print is running.
+            </div>
+            <div class="hint hidden" id="stats-hint-klipper">
+              Klipper stats come from <b>Moonraker</b> (the host running it — usually a Pi). Enter that
+              host's IP; the default port <b>7125</b> is assumed (add <b>:port</b> if yours differs). Most
+              LAN setups need no API key — leave it blank unless Moonraker is locked down. Time-left is
+              estimated from elapsed print time, so it's approximate. Stats only appear while a print is running.
             </div>
           </div>
         </div>
