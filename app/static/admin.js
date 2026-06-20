@@ -26,7 +26,16 @@ function showGroups() {
 $('f-type').onchange = showGroups;
 
 function showStatsFields() {
-  $('grp-stats-fields').classList.toggle('hidden', $('f-stats-source').value === 'none');
+  const src = $('f-stats-source').value;
+  const isBambu = src === 'bambu';
+  $('grp-stats-fields').classList.toggle('hidden', src === 'none');
+  $('stats-hint-prusa').classList.toggle('hidden', src !== 'prusa');
+  $('stats-hint-bambu').classList.toggle('hidden', !isBambu);
+  $('stats-cred-label').textContent = isBambu ? 'Bambu access code' : 'PrusaLink API key';
+  $('f-stats-key').placeholder = isBambu ? 'blank = reuse the camera’s access code' : 'API key from PrusaLink';
+  $('stats-host-note').textContent = isBambu
+    ? '(same as the camera IP — the Bambu printer)'
+    : '(the printer itself — usually NOT the camera IP)';
 }
 $('f-stats-source').onchange = showStatsFields;
 $('f-stats-key-show').onchange = () => {
@@ -43,13 +52,18 @@ function gather() {
   else if (type === 'custom') fields = { source: $('f-source').value.trim() };
 
   const statsSource = $('f-stats-source').value;
-  const stats = statsSource === 'none' ? { source: 'none' } : {
-    source: statsSource,
-    host: $('f-stats-host').value.trim(),
-    api_key: $('f-stats-key').value.trim(),
-    show_progress: $('f-stats-progress').checked,
-    show_eta: $('f-stats-eta').checked,
-  };
+  let stats = { source: 'none' };
+  if (statsSource !== 'none') {
+    const cred = $('f-stats-key').value.trim();
+    stats = {
+      source: statsSource,
+      host: $('f-stats-host').value.trim(),
+      show_progress: $('f-stats-progress').checked,
+      show_eta: $('f-stats-eta').checked,
+    };
+    if (statsSource === 'bambu') stats.access_code = cred;
+    else stats.api_key = cred;
+  }
   return { name, type, fields, stats };
 }
 
@@ -60,6 +74,7 @@ function validate(c) {
   if (c.type === 'prusa_buddy' && !c.fields.ip) return 'Enter the printer IP address.';
   if (c.type === 'custom' && !c.fields.source) return 'Enter a go2rtc source string.';
   if (c.stats && c.stats.source === 'prusa' && !c.stats.api_key) return 'Enter the PrusaLink API key, or set print stats to None.';
+  if (c.stats && c.stats.source === 'bambu' && !c.stats.access_code && !(c.fields && c.fields.access_code)) return 'Enter the Bambu access code, or use a Bambu camera preset that already has it.';
   return null;
 }
 
@@ -90,6 +105,7 @@ function resetForm() {
   $('save').textContent = 'Save camera';
   $('cancel').classList.add('hidden');
   showGroups();
+  showStatsFields();
 }
 
 function editCam(c) {
@@ -104,7 +120,7 @@ function editCam(c) {
   const sc = c.stats || {};
   $('f-stats-source').value = sc.source || 'none';
   $('f-stats-host').value = sc.host || '';
-  $('f-stats-key').value = sc.api_key || '';
+  $('f-stats-key').value = sc.api_key || sc.access_code || '';
   $('f-stats-progress').checked = !!sc.show_progress;
   $('f-stats-eta').checked = !!sc.show_eta;
   $('f-stats-key-show').checked = false; $('f-stats-key').type = 'password';

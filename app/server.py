@@ -12,9 +12,15 @@ Responsibilities:
 import json
 import os
 import re
+import ssl
 import threading
 import time
 import uuid
+
+try:
+    import paho.mqtt.client as mqtt
+except Exception:  # pragma: no cover - Bambu stats degrade gracefully if missing
+    mqtt = None
 
 import requests
 
@@ -271,7 +277,110 @@ def fetch_prusa(cam, sc):
     return {"error": True}
 
 
-STATS_PROVIDERS = {"prusa": fetch_prusa}
+# Bambu printers expose status only over MQTT (TLS, port 8883). We keep one
+# persistent client per camera that tracks the latest report; fetch_bambu just
+# reads the cached value. The serial is auto-discovered from the report topic
+# (device/<serial>/report), then a full snapshot is requested via `pushall`.
+_bambu = {}        # cam_id -> {client, host, code, serial, reading}
+_bambu_lock = threading.Lock()
+
+
+def _bambu_stop(cam_id):
+    """Tear down a camera's MQTT client. Caller must hold _bambu_lock."""
+    ent = _bambu.pop(cam_id, None)
+    if ent and ent.get("client"):
+        try:
+            ent["client"].disconnect()
+            ent["client"].loop_stop()
+        except Exception:
+            pass
+
+
+def _bambu_ensure(cam_id, host, code):
+    """Start (once) a persistent MQTT client tracking this printer's status."""
+    if mqtt is None:
+        return None
+    with _bambu_lock:
+        ent = _bambu.get(cam_id)
+        if ent and ent["host"] == host and ent["code"] == code:
+            return ent
+        if ent:  # host/access-code changed — replace the client
+            _bambu_stop(cam_id)
+        ent = {"host": host, "code": code, "serial": None, "reading": {}}
+
+        def on_connect(client, userdata, flags, rc):
+            client.subscribe("device/+/report")
+
+        def on_message(client, userdata, msg):
+            try:
+                payload = json.loads(msg.payload.decode("utf-8", "ignore"))
+            except Exception:
+                return
+            serial = msg.topic.split("/")[1] if "/" in msg.topic else None
+            if serial and ent["serial"] != serial:
+                ent["serial"] = serial
+                try:  # ask for a full status snapshot
+                    client.publish(
+                        f"device/{serial}/request",
+                        json.dumps({"pushing": {"sequence_id": "0", "command": "pushall"}}),
+                    )
+                except Exception:
+                    pass
+            p = payload.get("print")
+            if isinstance(p, dict):
+                r = ent["reading"]
+                if "mc_percent" in p:
+                    r["progress"] = p["mc_percent"]
+                if "mc_remaining_time" in p:
+                    rt = p["mc_remaining_time"]
+                    r["time_left"] = rt * 60 if rt is not None else None  # min -> s
+                if "gcode_state" in p:
+                    r["state"] = p["gcode_state"]
+
+        client = mqtt.Client()
+        client.username_pw_set("bblp", code)
+        client.tls_set(cert_reqs=ssl.CERT_NONE)
+        client.tls_insecure_set(True)
+        client.on_connect = on_connect
+        client.on_message = on_message
+        try:
+            client.connect_async(host, 8883, keepalive=60)
+            client.loop_start()
+        except Exception:
+            return None
+        ent["client"] = client
+        _bambu[cam_id] = ent
+        return ent
+
+
+def _bambu_cleanup(keep):
+    """Stop MQTT clients for cameras no longer using Bambu stats."""
+    with _bambu_lock:
+        for cam_id in list(_bambu):
+            if cam_id not in keep:
+                _bambu_stop(cam_id)
+
+
+def fetch_bambu(cam, sc):
+    """Latest Bambu MQTT report -> progress (%), time_left (s), state."""
+    fields = cam.get("fields", {})
+    host = (sc.get("host") or fields.get("ip") or "").strip()
+    code = (sc.get("access_code") or fields.get("access_code") or "").strip()
+    if not host or not code:
+        return {"error": True}
+    ent = _bambu_ensure(cam["id"], host, code)
+    reading = (ent or {}).get("reading") or {}
+    if not reading:
+        return {"error": True}  # connected but no report received yet
+    printing = reading.get("state") in ("RUNNING", "PAUSE")
+    return {
+        "progress": reading.get("progress") if printing else None,
+        "time_left": reading.get("time_left") if printing else None,
+        "state": reading.get("state"),
+    }
+
+
+STATS_PROVIDERS = {"prusa": fetch_prusa, "bambu": fetch_bambu}
 
 
 def stats_active(sc):
@@ -285,17 +394,21 @@ def stats_active(sc):
 
 def _stats_loop():
     while True:
+        keep_bambu = set()
         for cam in load_cameras():
             sc = cam.get("stats")
             if not stats_active(sc):
                 _stats_cache.pop(cam["id"], None)
                 continue
+            if sc.get("source") == "bambu":
+                keep_bambu.add(cam["id"])
             try:
                 reading = STATS_PROVIDERS[sc["source"]](cam, sc)
             except Exception:
                 reading = {"error": True}
             reading["ts"] = time.time()
             _stats_cache[cam["id"]] = reading
+        _bambu_cleanup(keep_bambu)
         time.sleep(STATS_POLL_INTERVAL)
 
 
