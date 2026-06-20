@@ -78,7 +78,7 @@ function validate(c) {
   if (!c.name) return 'Give the camera a name.';
   if ((c.type === 'ip' || c.type === 'rtsp') && !c.fields.url) return 'Enter a stream URL.';
   if ((c.type === 'bambu_x1' || c.type === 'bambu_p1') && (!c.fields.ip || !c.fields.access_code)) return 'Enter the printer IP and access code.';
-  if (c.type === 'prusa_buddy' && !c.fields.ip) return 'Enter the printer IP address.';
+  if (c.type === 'prusa_buddy' && !c.fields.ip) return 'Enter the Buddy Cam IP.';
   if (c.type === 'custom' && !c.fields.source) return 'Enter a go2rtc source string.';
   if (c.stats && c.stats.source === 'prusa' && !c.stats.api_key) return 'Enter the PrusaLink API key, or set print stats to None.';
   if (c.stats && c.stats.source === 'bambu' && !c.stats.access_code && !(c.fields && c.fields.access_code)) return 'Enter the Bambu access code, or use a Bambu camera preset that already has it.';
