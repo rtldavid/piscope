@@ -18,7 +18,16 @@
         privately over Tailscale (a mesh VPN; no ports opened, nothing public).</p>
 
       <div class="card">
-        <h3>1 · Turn on HTTPS in Tailscale</h3>
+        <h3>1 · Create a Tailscale account</h3>
+        <p class="hint">Tailscale is a free private mesh VPN. Sign up (Google / GitHub / Microsoft /
+          email) — this creates your own <b>tailnet</b>, the private network your Pi and phone will
+          share. No credit card; the free plan is plenty for this.</p>
+        <a class="hint-link" href="https://login.tailscale.com/start" target="_blank" rel="noopener">
+          Create a free Tailscale account ↗</a>
+      </div>
+
+      <div class="card">
+        <h3>2 · Turn on HTTPS in Tailscale</h3>
         <p class="hint">One-time, in the Tailscale admin console: enable <b>MagicDNS</b> and
           <b>HTTPS certificates</b> (both free). These let Tailscale issue the certificate that
           makes PiScope installable as an app.</p>
@@ -27,7 +36,7 @@
       </div>
 
       <div class="card">
-        <h3>2 · Expose PiScope (run on the Pi)</h3>
+        <h3>3 · Expose PiScope (run on the Pi)</h3>
         <p class="hint">First time — installs Tailscale, joins your tailnet, and serves HTTPS:</p>
         <div class="cmd"><code id="cmd1">./tailscale-setup.sh</code>
           <button class="ghost copy" data-copy="cmd1">Copy</button></div>
@@ -37,7 +46,7 @@
       </div>
 
       <div class="card">
-        <h3>3 · Your PiScope URL</h3>
+        <h3>4 · Your PiScope URL</h3>
         <label>HTTPS URL <span class="opt">(shown by <code>tailscale serve status</code>)</span></label>
         <input id="url" placeholder="https://your-pi.your-tailnet.ts.net/">
         <div class="row">
@@ -53,7 +62,7 @@
       </div>
 
       <div class="card">
-        <h3>4 · On your phone</h3>
+        <h3>5 · On your phone</h3>
         <p class="hint">Install the <b>Tailscale app</b> and sign into the <b>same</b> tailnet.
           Open the URL (scan the QR), then use <b>Add to Home Screen</b> (iOS Safari) or
           <b>Install app</b> (Android Chrome). PiScope opens full-screen like a native app.</p>
