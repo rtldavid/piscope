@@ -50,6 +50,8 @@ WEBRTC_ENABLED = os.environ.get("WEBRTC_ENABLED", "false").lower() == "true"
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 STORE = os.path.join(DATA_DIR, "cameras.json")
 REMOTE_STORE = os.path.join(DATA_DIR, "remote.json")
+DISPLAY_STORE = os.path.join(DATA_DIR, "display.json")
+DISPLAY_DEFAULTS = {"auto_advance": False, "interval": 10, "grid": False}
 
 # Camera types whose streams arrive as H264. go2rtc's /api/stream.mjpeg can't
 # serve raw H264 (it needs a JPEG codec), so for these types `register` adds a
@@ -552,6 +554,52 @@ def remote_qr():
 @app.route("/api/config")
 def config():
     return jsonify({"webrtc_enabled": WEBRTC_ENABLED})
+
+
+# --------------------------------------------------------------------------- #
+# Display preferences (console view options: auto-advance + grid)
+# --------------------------------------------------------------------------- #
+@app.route("/display")
+def display_page():
+    return send_from_directory(STATIC_DIR, "display.html")
+
+
+def _load_display():
+    data = dict(DISPLAY_DEFAULTS)
+    try:
+        with open(DISPLAY_STORE, "r", encoding="utf-8") as fh:
+            stored = json.load(fh)
+        if isinstance(stored, dict):
+            data.update(stored)
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+    return data
+
+
+@app.route("/api/display", methods=["GET"])
+def get_display():
+    return jsonify(_load_display())
+
+
+@app.route("/api/display", methods=["POST"])
+def set_display():
+    body = request.get_json(force=True) or {}
+    cur = _load_display()
+    if "auto_advance" in body:
+        cur["auto_advance"] = bool(body["auto_advance"])
+    if "grid" in body:
+        cur["grid"] = bool(body["grid"])
+    if "interval" in body:
+        try:
+            cur["interval"] = max(5, min(60, int(body["interval"])))
+        except (TypeError, ValueError):
+            pass
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = DISPLAY_STORE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(cur, fh)
+    os.replace(tmp, DISPLAY_STORE)
+    return jsonify(cur)
 
 
 # --------------------------------------------------------------------------- #

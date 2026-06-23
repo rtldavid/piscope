@@ -10,6 +10,7 @@ const TYPE_LABEL = {
 let cameras = [];
 let current = 0;
 let cfg = { webrtc_enabled: false };
+let display = { auto_advance: false, interval: 10, grid: false };
 
 const $ = (id) => document.getElementById(id);
 const feed = $('feed'), meta = $('meta'), empty = $('empty'), idxEl = $('index');
@@ -18,13 +19,37 @@ const feed = $('feed'), meta = $('meta'), empty = $('empty'), idxEl = $('index')
 const RING_CIRC = 2 * Math.PI * 19;   // matches r="19" in index.html
 let statsTimer = null, etaTimer = null, etaLeft = null;
 
+// display-mode state
+let advanceTimer = null;                       // auto-advance interval
+let gridActive = false;
+let gridStatsTimer = null, gridTickTimer = null;
+const gridEta = {};                            // cam.id -> seconds remaining
+
 async function boot() {
   try { cfg = await (await fetch('/api/config')).json(); } catch (_) {}
+  try { display = await (await fetch('/api/display')).json(); } catch (_) {}
   await reload();
   setInterval(reload, 15000);          // pick up cameras added in another tab
+  setInterval(reloadDisplay, 8000);    // pick up Display-setting changes
   setInterval(checkStatus, 5000);
   setInterval(tickClock, 1000);
   tickClock();
+}
+
+async function reloadDisplay() {
+  try {
+    const d = await (await fetch('/api/display')).json();
+    if (JSON.stringify(d) === JSON.stringify(display)) return;
+    display = d;
+    applyDisplay();
+  } catch (_) {}
+}
+
+function applyDisplay() {
+  if (!cameras.length) { showEmpty(); return; }
+  if (display.grid) enterGrid();
+  else { exitGrid(); show(current, true); }
+  resetAutoAdvance();   // a settings change should apply the new interval now
 }
 
 async function reload() {
@@ -34,17 +59,22 @@ async function reload() {
     cameras = next;
     $('t-count').textContent = cameras.length;
     if (current >= cameras.length) current = Math.max(0, cameras.length - 1);
+    if (!cameras.length) { showEmpty(); return; }
     renderDots();
-    if (changed || !feed.src) show(current, true);
-    if (!cameras.length) showEmpty();
+    if (display.grid) enterGrid();
+    else { exitGrid(); if (changed || !feed.src) show(current, true); }
+    setupAutoAdvance();
   } catch (_) {}
 }
 
 function showEmpty() {
   empty.classList.remove('hidden');
   feed.classList.add('hidden'); meta.classList.add('hidden'); idxEl.classList.add('hidden');
-  $('nav').classList.add('hidden');
-  clearStats();
+  $('nav').classList.add('hidden'); $('dots').classList.add('hidden');
+  $('grid').classList.add('hidden'); $('grid').innerHTML = ''; $('grid').dataset.ids = '';
+  gridActive = false;
+  clearStats(); stopGridStats();
+  if (advanceTimer) { clearInterval(advanceTimer); advanceTimer = null; }
 }
 
 function show(i, force = false) {
@@ -55,7 +85,7 @@ function show(i, force = false) {
 
   empty.classList.add('hidden');
   feed.classList.remove('hidden'); meta.classList.remove('hidden'); idxEl.classList.remove('hidden');
-  $('nav').classList.remove('hidden');
+  $('nav').classList.remove('hidden'); $('dots').classList.remove('hidden');
 
   $('feed-name').textContent = cam.name;
   $('feed-type').textContent = TYPE_LABEL[cam.type] || cam.type;
@@ -137,6 +167,129 @@ async function pollStats(cam) {
   $('stats').classList.toggle('hidden', !(showRing || showEta || showBed));
 }
 
+// ---- auto-advance -----------------------------------------------------------
+// Idempotent: starts the timer if it should run and isn't already, and stops it
+// if it shouldn't — but leaves a running timer untouched so periodic reloads
+// don't keep resetting the countdown (which would starve intervals > the reload
+// period). Use resetAutoAdvance() to restart the countdown (manual nav / changes).
+function setupAutoAdvance() {
+  const want = display.auto_advance && !display.grid && cameras.length > 1;
+  if (!want) {
+    if (advanceTimer) { clearInterval(advanceTimer); advanceTimer = null; }
+    return;
+  }
+  if (!advanceTimer) {
+    const ms = Math.max(5, Math.min(60, display.interval || 10)) * 1000;
+    advanceTimer = setInterval(() => show(current + 1), ms);
+  }
+}
+
+function resetAutoAdvance() {
+  if (advanceTimer) { clearInterval(advanceTimer); advanceTimer = null; }
+  setupAutoAdvance();
+}
+
+// ---- grid (all-feeds) view --------------------------------------------------
+function enterGrid() {
+  renderGrid();
+  if (gridActive) return;
+  gridActive = true;
+  clearStats();
+  feed.classList.add('hidden'); feed.src = '';
+  meta.classList.add('hidden'); idxEl.classList.add('hidden');
+  $('stats').classList.add('hidden'); $('nav').classList.add('hidden');
+  $('dots').classList.add('hidden'); empty.classList.add('hidden');
+  $('grid').classList.remove('hidden');
+  startGridStats();
+}
+
+function exitGrid() {
+  if (!gridActive) return;
+  gridActive = false;
+  stopGridStats();
+  $('grid').classList.add('hidden'); $('grid').innerHTML = ''; $('grid').dataset.ids = '';
+}
+
+function renderGrid() {
+  const g = $('grid');
+  const n = cameras.length;
+  const cols = Math.ceil(Math.sqrt(n));
+  const rows = Math.ceil(n / cols);
+  g.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  g.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+  const ids = cameras.map(c => c.id).join(',');
+  if (g.dataset.ids === ids) return;   // same feeds — keep live connections
+  g.dataset.ids = ids;
+  g.innerHTML = '';
+  cameras.forEach(c => {
+    const cell = document.createElement('div');
+    cell.className = 'grid-cell';
+    cell.dataset.id = c.id;
+    cell.innerHTML = `
+      <img class="grid-feed" alt="">
+      <div class="grid-tag">${escapeHtml(c.name)}</div>
+      <div class="grid-eta hidden"></div>
+      <div class="grid-bar hidden"><span></span></div>`;
+    cell.querySelector('.grid-feed').src =
+      `/proxy/stream.mjpeg?src=${encodeURIComponent(c.id)}&_=${Date.now()}`;
+    g.appendChild(cell);
+  });
+}
+
+function startGridStats() {
+  stopGridStats();
+  pollGridStats();
+  gridStatsTimer = setInterval(pollGridStats, 5000);
+  gridTickTimer = setInterval(() => {
+    document.querySelectorAll('#grid .grid-cell').forEach(cell => {
+      const id = cell.dataset.id;
+      if (gridEta[id] != null && gridEta[id] > 0) {
+        gridEta[id] -= 1;
+        const el = cell.querySelector('.grid-eta');
+        if (!el.classList.contains('hidden')) el.textContent = fmtEta(gridEta[id]);
+      }
+    });
+  }, 1000);
+}
+
+function stopGridStats() {
+  if (gridStatsTimer) { clearInterval(gridStatsTimer); gridStatsTimer = null; }
+  if (gridTickTimer) { clearInterval(gridTickTimer); gridTickTimer = null; }
+}
+
+async function pollGridStats() {
+  await Promise.all(cameras.map(async c => {
+    const cell = document.querySelector(`#grid .grid-cell[data-id="${CSS.escape(c.id)}"]`);
+    if (!cell) return;
+    const sc = c.stats || {};
+    let r = {};
+    try {
+      r = await (await fetch(`/api/cameras/${c.id}/stats?_=${Date.now()}`, { cache: 'no-store' })).json();
+    } catch (_) { r = {}; }
+    const printing = !r.error && r.progress != null;
+    const configured = sc.source && sc.source !== 'none';
+
+    const bar = cell.querySelector('.grid-bar');
+    const showBar = printing && configured && sc.show_progress;
+    if (showBar) {
+      const pct = Math.max(0, Math.min(100, Number(r.progress) || 0));
+      bar.querySelector('span').style.width = `${pct}%`;
+    }
+    bar.classList.toggle('hidden', !showBar);
+
+    const eta = cell.querySelector('.grid-eta');
+    const tl = (printing && r.time_left != null) ? Number(r.time_left) : null;
+    const showEta = tl != null && configured && sc.show_eta;
+    gridEta[c.id] = showEta ? tl : null;
+    if (showEta) eta.textContent = fmtEta(tl);
+    eta.classList.toggle('hidden', !showEta);
+  }));
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+
 function setRec(online) {
   const rec = $('rec');
   rec.classList.toggle('off', !online);
@@ -150,7 +303,7 @@ function renderDots() {
     const d = document.createElement('i');
     if (i === current) d.classList.add('on');
     d.title = c.name;
-    d.onclick = () => show(i);
+    d.onclick = () => { show(i); resetAutoAdvance(); };
     dots.appendChild(d);
   });
 }
@@ -172,11 +325,11 @@ function tickClock() {
   $('t-clock').textContent = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Los_Angeles' });
 }
 
-$('prev').onclick = () => show(current - 1);
-$('next').onclick = () => show(current + 1);
+$('prev').onclick = () => { show(current - 1); resetAutoAdvance(); };
+$('next').onclick = () => { show(current + 1); resetAutoAdvance(); };
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'ArrowLeft') show(current - 1);
-  if (e.key === 'ArrowRight') show(current + 1);
+  if (e.key === 'ArrowLeft') { show(current - 1); resetAutoAdvance(); }
+  if (e.key === 'ArrowRight') { show(current + 1); resetAutoAdvance(); }
 });
 
 boot();

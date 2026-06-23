@@ -161,6 +161,38 @@ html, body {
   text-shadow: 0 2px 6px rgba(0,0,0,.85);
 }
 
+/* grid (all-feeds) view — tiles fill the whole stage */
+.grid {
+  position: absolute; inset: 0; z-index: 2;
+  display: grid; gap: 4px; padding: 4px; background: #000;
+}
+.grid-cell {
+  position: relative; overflow: hidden; background: #000;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(255,255,255,.06);
+}
+.grid-feed { width: 100%; height: 100%; object-fit: contain; display: block; }
+.grid-tag {
+  position: absolute; top: 8px; left: 10px; z-index: 2;
+  font-weight: 700; font-size: 12px; color: #fff;
+  text-shadow: 0 1px 5px rgba(0,0,0,.9);
+  max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.grid-eta {
+  position: absolute; top: 7px; right: 9px; z-index: 2;
+  font-weight: 700; font-size: 12px; color: #fff; white-space: nowrap;
+  background: rgba(0,0,0,.5); padding: 2px 8px; border-radius: 3px;
+  text-shadow: 0 1px 5px rgba(0,0,0,.9);
+}
+.grid-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+  height: 7px; background: rgba(255,255,255,.18);
+}
+.grid-bar span {
+  display: block; height: 100%; width: 0; background: var(--accent);
+  transition: width .6s ease;
+}
+
 /* empty state */
 .empty {
   text-align: center; color: var(--text-dim); padding: 40px;
@@ -283,8 +315,9 @@ button.warm.on:hover { background: var(--accent-2); border-color: var(--accent-2
 .chk input { width: auto; accent-color: var(--accent); margin: 0; }
 .chk-inline { margin-top: 8px; font-size: 12px; color: var(--text-dim); }
 
-/* remote-access call-to-action on the Manage page */
+/* Display + remote-access tabs on the Manage page */
 .admin-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.admin-tabs { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .remote-cta {
   display: inline-flex; align-items: center; gap: 6px;
   background: var(--accent); color: #fff; text-decoration: none;
@@ -293,6 +326,26 @@ button.warm.on:hover { background: var(--accent-2); border-color: var(--accent-2
   box-shadow: 0 1px 4px rgba(0,0,0,.3);
 }
 .remote-cta:hover { background: var(--accent-2); }
+.remote-cta.alt {
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--line-2); box-shadow: none;
+}
+.remote-cta.alt:hover { background: var(--panel-2); border-color: var(--accent); color: var(--accent); }
+
+/* range slider (Display page) — override the generic input styling */
+.slider {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 6px; padding: 0; border: none;
+  background: var(--panel-2); border-radius: 3px; accent-color: var(--accent);
+  cursor: pointer;
+}
+.slider:focus { box-shadow: none; }
+.slider-scale {
+  display: flex; justify-content: space-between;
+  font-size: 11px; color: var(--text-dim); margin-top: 6px;
+}
+.saved-flag { color: var(--live); opacity: 0; transition: opacity .2s; }
+.saved-flag.on { opacity: 1; }
 
 /* remote-access guide page */
 .hint-link { display: inline-block; margin-top: 6px; color: var(--accent); font-size: 13px; text-decoration: none; }

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PiScope — Display</title>
+  <meta name="theme-color" content="#2b2b2b">
+  <link rel="icon" href="/static/icons/favicon.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="admin">
+    <div class="admin-wrap">
+      <a class="back" href="/admin">← BACK TO MANAGE</a>
+      <h1 style="margin-top:14px">DISPLAY</h1>
+      <p class="sub">Console view options — how feeds are shown on the main screen.</p>
+
+      <div class="card">
+        <h3>Auto-advance</h3>
+        <label class="chk"><input type="checkbox" id="d-auto"> Automatically cycle between feeds</label>
+        <p class="hint">Rotates through your feeds one at a time on the console. Using the ← / →
+          arrows or tapping a dot restarts the countdown so it doesn't jump straight away.</p>
+        <label style="margin-top:18px">Interval — <span class="opt"><b id="d-interval-val">10</b> seconds</span></label>
+        <input type="range" id="d-interval" class="slider" min="5" max="60" step="1" value="10">
+        <div class="slider-scale"><span>5s</span><span>60s</span></div>
+      </div>
+
+      <div class="card">
+        <h3>Grid view</h3>
+        <label class="chk"><input type="checkbox" id="d-grid"> Show every feed at once in a grid</label>
+        <p class="hint">Tiles all feeds on one screen. On each tile the print progress shows as a
+          <b>bar along the bottom</b> and the <b>time remaining in the top-right</b> corner.
+          Auto-advance is ignored while grid view is on.</p>
+      </div>
+
+      <p class="hint saved-flag" id="saved">✓ Saved</p>
+    </div>
+  </div>
+  <script src="/static/display.js"></script>
+</body>
+</html>
