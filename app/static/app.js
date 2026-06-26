@@ -19,6 +19,10 @@ const feed = $('feed'), meta = $('meta'), empty = $('empty'), idxEl = $('index')
 const RING_CIRC = 2 * Math.PI * 19;   // matches r="19" in index.html
 let statsTimer = null, etaTimer = null, etaLeft = null;
 
+// active video players (MSE H264 with MJPEG fallback — see player.js)
+let feedPlayer = null;                          // single-view player
+const gridPlayers = {};                         // cam.id -> grid-cell player
+
 // display-mode state
 let advanceTimer = null;                       // auto-advance interval
 let gridActive = false;
@@ -62,19 +66,27 @@ async function reload() {
     if (!cameras.length) { showEmpty(); return; }
     renderDots();
     if (display.grid) enterGrid();
-    else { exitGrid(); if (changed || !feed.src) show(current, true); }
+    else { exitGrid(); if (changed || !feedPlayer) show(current, true); }
     setupAutoAdvance();
   } catch (_) {}
 }
 
 function showEmpty() {
   empty.classList.remove('hidden');
+  if (feedPlayer) { feedPlayer.stop(); feedPlayer = null; }
+  setBadge(null);
   feed.classList.add('hidden'); meta.classList.add('hidden'); idxEl.classList.add('hidden');
   $('nav').classList.add('hidden'); $('dots').classList.add('hidden');
+  stopGridPlayers();
   $('grid').classList.add('hidden'); $('grid').innerHTML = ''; $('grid').dataset.ids = '';
   gridActive = false;
   clearStats(); stopGridStats();
   if (advanceTimer) { clearInterval(advanceTimer); advanceTimer = null; }
+}
+
+function stopGridPlayers() {
+  Object.values(gridPlayers).forEach(p => { try { p.stop(); } catch (_) {} });
+  for (const k in gridPlayers) delete gridPlayers[k];
 }
 
 function show(i, force = false) {
@@ -84,7 +96,7 @@ function show(i, force = false) {
   const cam = cameras[current];
 
   empty.classList.add('hidden');
-  feed.classList.remove('hidden'); meta.classList.remove('hidden'); idxEl.classList.remove('hidden');
+  meta.classList.remove('hidden'); idxEl.classList.remove('hidden');
   $('nav').classList.remove('hidden'); $('dots').classList.remove('hidden');
 
   $('feed-name').textContent = cam.name;
@@ -93,10 +105,15 @@ function show(i, force = false) {
   const total = String(cameras.length).padStart(2, '0');
   idxEl.innerHTML = `<b>${n}</b> / ${total}`;
 
-  // cache-bust so switching back re-opens a fresh MJPEG connection
-  feed.src = `/proxy/stream.mjpeg?src=${encodeURIComponent(cam.id)}&_=${Date.now()}`;
-  feed.onerror = () => setRec(false);
-  feed.onload = () => setRec(true);
+  // play via WebRTC / MSE / MJPEG — player.js picks the best the link allows.
+  if (feedPlayer) feedPlayer.stop();
+  setBadge(null);
+  feedPlayer = createFeed($('feed-video'), feed, cam, {
+    onLive: () => setRec(true),
+    onError: () => setRec(false),
+    webrtc: cfg.webrtc_enabled,
+    onMode: (m) => setBadge(cam.show_badge === false ? null : m),
+  });
   setRec(true);
   renderDots();
   checkStatus();
@@ -195,7 +212,9 @@ function enterGrid() {
   if (gridActive) return;
   gridActive = true;
   clearStats();
-  feed.classList.add('hidden'); feed.src = '';
+  if (feedPlayer) { feedPlayer.stop(); feedPlayer = null; }
+  setBadge(null);
+  feed.classList.add('hidden'); $('feed-video').classList.add('hidden');
   meta.classList.add('hidden'); idxEl.classList.add('hidden');
   $('stats').classList.add('hidden'); $('nav').classList.add('hidden');
   $('dots').classList.add('hidden'); empty.classList.add('hidden');
@@ -207,6 +226,7 @@ function exitGrid() {
   if (!gridActive) return;
   gridActive = false;
   stopGridStats();
+  stopGridPlayers();
   $('grid').classList.add('hidden'); $('grid').innerHTML = ''; $('grid').dataset.ids = '';
 }
 
@@ -220,19 +240,34 @@ function renderGrid() {
   const ids = cameras.map(c => c.id).join(',');
   if (g.dataset.ids === ids) return;   // same feeds — keep live connections
   g.dataset.ids = ids;
+  stopGridPlayers();
   g.innerHTML = '';
   cameras.forEach(c => {
     const cell = document.createElement('div');
     cell.className = 'grid-cell';
     cell.dataset.id = c.id;
     cell.innerHTML = `
+      <video class="grid-feed hidden" muted playsinline></video>
       <img class="grid-feed" alt="">
       <div class="grid-tag">${escapeHtml(c.name)}</div>
+      <div class="grid-badge hidden"></div>
       <div class="grid-eta hidden"></div>
       <div class="grid-bar hidden"><span></span></div>`;
-    cell.querySelector('.grid-feed').src =
-      `/proxy/stream.mjpeg?src=${encodeURIComponent(c.id)}&_=${Date.now()}`;
     g.appendChild(cell);
+    const badge = cell.querySelector('.grid-badge');
+    gridPlayers[c.id] = createFeed(
+      cell.querySelector('video.grid-feed'),
+      cell.querySelector('img.grid-feed'),
+      c,
+      {
+        webrtc: cfg.webrtc_enabled,
+        onMode: (m) => {
+          const show = c.show_badge !== false && m;
+          badge.textContent = show ? m : '';
+          badge.classList.toggle('hidden', !show);
+        },
+      }
+    );
   });
 }
 
@@ -294,6 +329,15 @@ function setRec(online) {
   const rec = $('rec');
   rec.classList.toggle('off', !online);
   $('rec-label').textContent = online ? 'LIVE' : 'NO SIGNAL';
+}
+
+// Encode/transport badge under the dots (WEBRTC / H264 / MJPEG). Hidden when the
+// camera opts out (show_badge === false) or no mode is active yet.
+function setBadge(mode) {
+  const b = $('encode-badge');
+  if (!b) return;
+  b.textContent = mode || '';
+  b.classList.toggle('hidden', !mode);
 }
 
 function renderDots() {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>PiScope — Manage Feeds</title>
+  <title>PiScope — Manage</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#2b2b2b">
   <link rel="icon" href="/static/icons/favicon.png">
@@ -18,126 +18,233 @@
   <div class="admin">
     <div class="admin-wrap">
       <div class="admin-top">
-        <a class="back" href="/">← BACK TO CONSOLE</a>
-        <div class="admin-tabs">
-          <a class="remote-cta alt" href="/display">🖥 Display</a>
-          <a class="remote-cta" href="/remote">📱 Remote Access →</a>
-        </div>
+        <a class="back" href="/">← DASHBOARD</a>
+        <nav class="admin-tabs" id="tabs">
+          <button class="tab on" data-tab="feeds">Feeds</button>
+          <button class="tab" data-tab="display">🖥 Display</button>
+          <button class="tab" data-tab="remote">📱 Remote Access</button>
+        </nav>
       </div>
-      <h1 style="margin-top:14px">FEED MANAGEMENT</h1>
-      <p class="sub">Add, order, and remove camera sources. Changes apply live.</p>
 
-      <div class="card">
-        <h3 id="form-title">Add a camera</h3>
-        <input type="hidden" id="edit-id">
+      <!-- ============================ FEEDS ============================ -->
+      <section class="tab-panel" id="panel-feeds">
+        <h1 style="margin-top:14px">FEED MANAGEMENT</h1>
+        <p class="sub">Add, order, and remove camera sources. Changes apply live.</p>
 
-        <label>Display name</label>
-        <input id="f-name" placeholder="e.g. Garage Cam / X1 Carbon">
+        <div class="card">
+          <h3 id="form-title">Add a camera</h3>
+          <input type="hidden" id="edit-id">
 
-        <label>Source type</label>
-        <select id="f-type">
-          <option value="ip">IP camera — HTTP / MJPEG / snapshot URL</option>
-          <option value="rtsp">RTSP / RTSPS stream</option>
-          <option value="bambu_x1">Bambu Lab X1 / X1C / X1E</option>
-          <option value="bambu_p1">Bambu Lab P1 / P1S / P2S / A1 / A1 mini</option>
-          <option value="prusa_buddy">Prusa Buddy Cam (Core One / XL / MK4 / MINI)</option>
-          <option value="custom">Custom (raw go2rtc source)</option>
-        </select>
+          <label>Display name</label>
+          <input id="f-name" placeholder="e.g. Garage Cam / X1 Carbon">
 
-        <!-- per-type fields -->
-        <div id="grp-url" class="hidden">
-          <label>Stream URL</label>
-          <input id="f-url" placeholder="http://192.168.1.40:8080/video  or  rtsp://user:pass@ip:554/stream1">
-          <div class="hint" id="hint-url"></div>
-        </div>
-
-        <div id="grp-bambu" class="hidden">
-          <label>Printer IP address</label>
-          <input id="f-ip" placeholder="192.168.1.123">
-          <label>Access code (LAN)</label>
-          <input id="f-code" placeholder="8-digit code from the printer screen">
-          <div class="bambu-note">
-            On the printer, open <b>Settings → LAN-only / LAN Mode</b>. You <b>don't</b> need to switch
-            <b>LAN Mode</b> on — that screen is just where the printer's <b>IP address</b> and <b>access code</b>
-            are shown. You <b>do</b> need to enable <b>LAN Liveview</b> on the same screen. On newer firmware these
-            settings live under <b>Developer Mode</b>, which you must turn on manually.
-            After enabling <b>LAN Liveview</b>, <b>reboot the printer</b> for it to take effect.
-            <span id="p1-extra" class="hidden"><br><br><b>P1/A1 note:</b> if the live view never connects on this
-            endpoint, your firmware doesn't expose RTSPS directly — switch this camera to <b>Custom</b> and point it at
-            the <a href="https://github.com/synman/bambu-go2rtc" target="_blank" rel="noopener">bambu-go2rtc</a> helper (see README).</span>
-          </div>
-        </div>
-
-        <div id="grp-prusa" class="hidden">
-          <label>Buddy Cam IP</label>
-          <input id="f-prusa-ip" placeholder="192.168.1.123">
-          <div class="bambu-note">
-            In the <b>Prusa mobile app</b>, open this printer's camera, tap the <b>gear icon</b> on the
-            Buddy cam, and turn on <b>RTSP stream on local network</b>. Then enter the <b>camera's IP</b>
-            here (the Buddy cam has its own IP, separate from the printer) — PiScope streams it from
-            <b>rtsp://&lt;ip&gt;/live</b>. Works on Core One, XL, MK4, and MINI.
-          </div>
-        </div>
-
-        <div id="grp-custom" class="hidden">
-          <label>go2rtc source string</label>
-          <input id="f-source" placeholder="ffmpeg:rtsp://...  |  exec:...  |  rtsp://...">
-          <div class="hint">Anything go2rtc accepts as a source. Useful for the bambu-go2rtc helper, ONVIF URLs, ffmpeg transcodes, etc.</div>
-        </div>
-
-        <div class="stats-cfg">
-          <label>Print stats source</label>
-          <select id="f-stats-source">
-            <option value="none">None — no print stats</option>
-            <option value="prusa">Prusa (PrusaLink)</option>
-            <option value="bambu">Bambu Lab (LAN)</option>
-            <option value="klipper">Klipper (Moonraker)</option>
+          <label>Source type</label>
+          <select id="f-type">
+            <option value="ip">IP camera — HTTP / MJPEG / snapshot URL</option>
+            <option value="rtsp">RTSP / RTSPS stream</option>
+            <option value="bambu_x1">Bambu Lab X1 / X1C / X1E</option>
+            <option value="bambu_p1">Bambu Lab P1 / P1S / P2S / A1 / A1 mini</option>
+            <option value="prusa_buddy">Prusa Buddy Cam (Core One / XL / MK4 / MINI)</option>
+            <option value="custom">Custom (raw go2rtc source)</option>
           </select>
 
-          <div id="grp-stats-fields" class="hidden">
-            <label>Printer IP <span class="opt" id="stats-host-note"></span></label>
-            <input id="f-stats-host" placeholder="192.168.1.50">
-            <label id="stats-cred-label">PrusaLink API key</label>
-            <input id="f-stats-key" type="password" autocomplete="off" placeholder="API key from PrusaLink">
-            <label class="chk chk-inline"><input type="checkbox" id="f-stats-key-show"> Show</label>
-            <div class="checks">
-              <label class="chk"><input type="checkbox" id="f-stats-progress"> Show progress ring</label>
-              <label class="chk"><input type="checkbox" id="f-stats-eta"> Show time-left</label>
-              <label class="chk"><input type="checkbox" id="f-stats-bed"> Show bed temp</label>
+          <!-- per-type fields -->
+          <div id="grp-url" class="hidden">
+            <label>Stream URL</label>
+            <input id="f-url" placeholder="http://192.168.1.40:8080/video  or  rtsp://user:pass@ip:554/stream1">
+            <div class="hint" id="hint-url"></div>
+          </div>
+
+          <div id="grp-bambu" class="hidden">
+            <label>Printer IP address</label>
+            <input id="f-ip" placeholder="192.168.1.123">
+            <label>Access code (LAN)</label>
+            <input id="f-code" placeholder="8-digit code from the printer screen">
+            <div class="bambu-note">
+              On the printer, open <b>Settings → LAN-only / LAN Mode</b>. You <b>don't</b> need to switch
+              <b>LAN Mode</b> on — that screen is just where the printer's <b>IP address</b> and <b>access code</b>
+              are shown. You <b>do</b> need to enable <b>LAN Liveview</b> on the same screen. On newer firmware these
+              settings live under <b>Developer Mode</b>, which you must turn on manually.
+              After enabling <b>LAN Liveview</b>, <b>reboot the printer</b> for it to take effect.
+              <span id="p1-extra" class="hidden"><br><br><b>P1/A1 note:</b> if the live view never connects on this
+              endpoint, your firmware doesn't expose RTSPS directly — switch this camera to <b>Custom</b> and point it at
+              the <a href="https://github.com/synman/bambu-go2rtc" target="_blank" rel="noopener">bambu-go2rtc</a> helper (see README).</span>
             </div>
-            <div class="hint" id="stats-hint-prusa">
-              Read-only print progress &amp; time remaining, overlaid on the feed (bottom-right).
-              The Prusa camera and the printer have <b>different IPs</b> — enter the <b>printer's</b> IP here.
-              Find the API key on the printer at <b>Settings → Network → PrusaLink</b> (or in the PrusaLink
-              web page). Stats only appear while a print is running.
+          </div>
+
+          <div id="grp-prusa" class="hidden">
+            <label>Buddy Cam IP</label>
+            <input id="f-prusa-ip" placeholder="192.168.1.123">
+            <div class="bambu-note">
+              In the <b>Prusa mobile app</b>, open this printer's camera, tap the <b>gear icon</b> on the
+              Buddy cam, and turn on <b>RTSP stream on local network</b>. Then enter the <b>camera's IP</b>
+              here (the Buddy cam has its own IP, separate from the printer) — PiScope streams it from
+              <b>rtsp://&lt;ip&gt;/live</b>. Works on Core One, XL, MK4, and MINI.
             </div>
-            <div class="hint hidden" id="stats-hint-bambu">
-              Bambu LAN stats read the printer's MQTT feed (port 8883) using its IP and <b>access code</b> —
-              the same printer that serves the camera, so the IP matches the camera's. On a Bambu camera
-              preset you can <b>leave the access code blank</b> to reuse the one already entered. Needs
-              <b>LAN Liveview / Developer Mode</b> enabled. The printer serial is auto-discovered; stats
-              only appear while a print is running.
+          </div>
+
+          <div id="grp-custom" class="hidden">
+            <label>go2rtc source string</label>
+            <input id="f-source" placeholder="ffmpeg:rtsp://...  |  exec:...  |  rtsp://...">
+            <div class="hint">Anything go2rtc accepts as a source. Useful for the bambu-go2rtc helper, ONVIF URLs, ffmpeg transcodes, etc.</div>
+          </div>
+
+          <div class="stats-cfg">
+            <label>Print stats source</label>
+            <select id="f-stats-source">
+              <option value="none">None — no print stats</option>
+              <option value="prusa">Prusa (PrusaLink)</option>
+              <option value="bambu">Bambu Lab (LAN)</option>
+              <option value="klipper">Klipper (Moonraker)</option>
+            </select>
+
+            <div id="grp-stats-fields" class="hidden">
+              <label>Printer IP <span class="opt" id="stats-host-note"></span></label>
+              <input id="f-stats-host" placeholder="192.168.1.50">
+              <label id="stats-cred-label">PrusaLink API key</label>
+              <input id="f-stats-key" type="password" autocomplete="off" placeholder="API key from PrusaLink">
+              <label class="chk chk-inline"><input type="checkbox" id="f-stats-key-show"> Show</label>
+              <div class="checks">
+                <label class="chk"><input type="checkbox" id="f-stats-progress"> Show progress ring</label>
+                <label class="chk"><input type="checkbox" id="f-stats-eta"> Show time-left</label>
+                <label class="chk"><input type="checkbox" id="f-stats-bed"> Show bed temp</label>
+              </div>
+              <div class="hint" id="stats-hint-prusa">
+                Read-only print progress &amp; time remaining, overlaid on the feed (bottom-right).
+                The Prusa camera and the printer have <b>different IPs</b> — enter the <b>printer's</b> IP here.
+                Find the API key on the printer at <b>Settings → Network → PrusaLink</b> (or in the PrusaLink
+                web page). Stats only appear while a print is running.
+              </div>
+              <div class="hint hidden" id="stats-hint-bambu">
+                Bambu LAN stats read the printer's MQTT feed (port 8883) using its IP and <b>access code</b> —
+                the same printer that serves the camera, so the IP matches the camera's. On a Bambu camera
+                preset you can <b>leave the access code blank</b> to reuse the one already entered. Needs
+                <b>LAN Liveview / Developer Mode</b> enabled. The printer serial is auto-discovered; stats
+                only appear while a print is running.
+              </div>
+              <div class="hint hidden" id="stats-hint-klipper">
+                Klipper stats come from <b>Moonraker</b> (the host running it — usually a Pi). Enter that
+                host's IP; the default port <b>7125</b> is assumed (add <b>:port</b> if yours differs). Most
+                LAN setups need no API key — leave it blank unless Moonraker is locked down. Time-left is
+                estimated from elapsed print time, so it's approximate. Stats only appear while a print is running.
+              </div>
             </div>
-            <div class="hint hidden" id="stats-hint-klipper">
-              Klipper stats come from <b>Moonraker</b> (the host running it — usually a Pi). Enter that
-              host's IP; the default port <b>7125</b> is assumed (add <b>:port</b> if yours differs). Most
-              LAN setups need no API key — leave it blank unless Moonraker is locked down. Time-left is
-              estimated from elapsed print time, so it's approximate. Stats only appear while a print is running.
+          </div>
+
+          <!-- streaming / remote options -->
+          <div class="stats-cfg">
+            <label>Remote streaming</label>
+            <div id="grp-remote-quality">
+              <label class="opt-label">Quality over Tailscale (cellular)</label>
+              <select id="f-remote-quality">
+                <option value="full">Full resolution</option>
+                <option value="low">Downscale to ~480p (smoother on cellular)</option>
+              </select>
+              <div class="hint">Only affects <b>remote</b> viewing over Tailscale. Downscaling re-encodes on
+                the Pi (costs CPU only while a remote viewer is watching), but sends far fewer bytes so a
+                cellular link keeps up. LAN viewing is always full resolution. H264 feeds only.</div>
             </div>
+            <label class="chk" style="margin-top:14px"><input type="checkbox" id="f-show-badge" checked> Show the encode badge (WEBRTC / H264 / MJPEG) on this feed</label>
+          </div>
+
+          <div class="row">
+            <button class="primary" id="save">Save camera</button>
+            <button class="ghost hidden" id="cancel">Cancel</button>
           </div>
         </div>
 
-        <div class="row">
-          <button class="primary" id="save">Save camera</button>
-          <button class="ghost hidden" id="cancel">Cancel</button>
+        <div class="card">
+          <h3>Configured feeds</h3>
+          <ul class="cam-list" id="list"></ul>
+          <p class="hint" id="list-empty">Nothing yet — add one above.</p>
         </div>
-      </div>
+      </section>
 
-      <div class="card">
-        <h3>Configured feeds</h3>
-        <ul class="cam-list" id="list"></ul>
-        <p class="hint" id="list-empty">Nothing yet — add one above.</p>
-      </div>
+      <!-- ============================ DISPLAY ============================ -->
+      <section class="tab-panel hidden" id="panel-display">
+        <h1 style="margin-top:14px">DISPLAY</h1>
+        <p class="sub">Console view options — how feeds are shown on the dashboard.</p>
+
+        <div class="card">
+          <h3>Auto-advance</h3>
+          <label class="chk"><input type="checkbox" id="d-auto"> Automatically cycle between feeds</label>
+          <p class="hint">Rotates through your feeds one at a time on the dashboard. Using the ← / →
+            arrows or tapping a dot restarts the countdown so it doesn't jump straight away.</p>
+          <label style="margin-top:18px">Interval — <span class="opt"><b id="d-interval-val">10</b> seconds</span></label>
+          <input type="range" id="d-interval" class="slider" min="5" max="60" step="1" value="10">
+          <div class="slider-scale"><span>5s</span><span>60s</span></div>
+        </div>
+
+        <div class="card">
+          <h3>Grid view</h3>
+          <label class="chk"><input type="checkbox" id="d-grid"> Show every feed at once in a grid</label>
+          <p class="hint">Tiles all feeds on one screen. On each tile the print progress shows as a
+            <b>bar along the bottom</b> and the <b>time remaining in the top-right</b> corner.
+            Auto-advance is ignored while grid view is on.</p>
+        </div>
+
+        <p class="hint saved-flag" id="d-saved">✓ Saved</p>
+      </section>
+
+      <!-- ========================= REMOTE ACCESS ========================= -->
+      <section class="tab-panel hidden" id="panel-remote">
+        <h1 style="margin-top:14px">REMOTE ACCESS</h1>
+        <p class="sub">Use PiScope from anywhere on your phone — installed like an app, reached
+          privately over Tailscale (a mesh VPN; no ports opened, nothing public).</p>
+
+        <div class="card">
+          <h3>1 · Create a Tailscale account</h3>
+          <p class="hint">Tailscale is a free private mesh VPN. Sign up (Google / GitHub / Microsoft /
+            email) — this creates your own <b>tailnet</b>, the private network your Pi and phone will
+            share. No credit card; the free plan is plenty for this.</p>
+          <a class="hint-link" href="https://login.tailscale.com/start" target="_blank" rel="noopener">
+            Create a free Tailscale account ↗</a>
+        </div>
+
+        <div class="card">
+          <h3>2 · Turn on HTTPS in Tailscale</h3>
+          <p class="hint">One-time, in the Tailscale admin console: enable <b>MagicDNS</b> and
+            <b>HTTPS certificates</b> (both free). These let Tailscale issue the certificate that
+            makes PiScope installable as an app.</p>
+          <a class="hint-link" href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener">
+            Open Tailscale DNS settings ↗</a>
+        </div>
+
+        <div class="card">
+          <h3>3 · Expose PiScope (run on the Pi)</h3>
+          <p class="hint">First time — installs Tailscale, joins your tailnet, and serves HTTPS:</p>
+          <div class="cmd"><code id="cmd1">./tailscale-setup.sh</code>
+            <button class="ghost copy" data-copy="cmd1">Copy</button></div>
+          <p class="hint">Already on Tailscale? Just expose the app:</p>
+          <div class="cmd"><code id="cmd2">sudo tailscale serve --bg http://localhost:8080</code>
+            <button class="ghost copy" data-copy="cmd2">Copy</button></div>
+          <p class="hint">WebRTC (lowest-latency remote video) also needs the Pi restarted after Tailscale
+            is up, so it can detect the tailnet IP: <code>sudo systemctl restart piscope</code>.</p>
+        </div>
+
+        <div class="card">
+          <h3>4 · Your PiScope URL</h3>
+          <label>HTTPS URL <span class="opt">(shown by <code>tailscale serve status</code>)</span></label>
+          <input id="r-url" placeholder="https://your-pi.your-tailnet.ts.net/">
+          <div class="row">
+            <button class="primary" id="r-save">Save</button>
+            <button class="ghost" id="r-open">Open ↗</button>
+            <button class="ghost copy" data-copy="r-url">Copy</button>
+          </div>
+          <div class="qr-wrap">
+            <div class="qr" id="r-qr"></div>
+            <p class="hint" id="r-qr-hint">Enter your URL above to get a QR code. Scan it with your
+              phone's camera to open PiScope, then <b>Add to Home Screen / Install</b>.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>5 · On your phone</h3>
+          <p class="hint">Install the <b>Tailscale app</b> and sign into the <b>same</b> tailnet.
+            Open the URL (scan the QR), then use <b>Add to Home Screen</b> (iOS Safari) or
+            <b>Install app</b> (Android Chrome). PiScope opens full-screen like a native app.</p>
+        </div>
+      </section>
     </div>
   </div>
   <script src="/static/admin.js"></script>

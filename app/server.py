@@ -46,7 +46,13 @@ from flask import (
 
 GO2RTC_URL = os.environ.get("GO2RTC_URL", "http://piscope-go2rtc:1984").rstrip("/")
 APP_PORT = int(os.environ.get("APP_PORT", "80"))
-WEBRTC_ENABLED = os.environ.get("WEBRTC_ENABLED", "false").lower() == "true"
+# WebRTC is only usable when go2rtc has a reachable ICE candidate to advertise,
+# which on this appliance is the Pi's Tailscale IP (start.sh injects it). So the
+# feature is "on" only when both the flag is set AND a tailnet IP is present.
+TAILSCALE_IP = os.environ.get("TAILSCALE_IP", "").strip()
+WEBRTC_ENABLED = (
+    os.environ.get("WEBRTC_ENABLED", "false").lower() == "true" and bool(TAILSCALE_IP)
+)
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 STORE = os.path.join(DATA_DIR, "cameras.json")
 REMOTE_STORE = os.path.join(DATA_DIR, "remote.json")
@@ -140,6 +146,16 @@ def mjpeg_stream_name(cam_id):
     return f"{cam_id}_mjpeg"
 
 
+def lo_stream_name(cam_id):
+    """go2rtc stream that serves cam_id downscaled to ~480p H264 for remote use."""
+    return f"{cam_id}_lo"
+
+
+def _wants_lo(cam):
+    """A downscaled remote stream is built only for opted-in H264 cameras."""
+    return cam.get("remote_quality") == "low" and cam.get("type") in H264_TYPES
+
+
 def register(cam):
     src = build_source(cam)
     try:
@@ -163,13 +179,35 @@ def register(cam):
                 },
                 timeout=5,
             )
+        if _wants_lo(cam):
+            # Downscaled ~480p H264 for remote (cellular) viewing — fewer bytes so
+            # the DERP-relayed tailnet path can actually carry it. Re-encodes the
+            # source, so it costs CPU only while a remote viewer is watching it.
+            requests.put(
+                f"{GO2RTC_URL}/api/streams",
+                params={
+                    "name": lo_stream_name(cam["id"]),
+                    "src": f"ffmpeg:{cam['id']}#video=h264#width=854#height=480",
+                },
+                timeout=5,
+            )
+        else:
+            # Quality was turned back to full — drop any stale low stream.
+            try:
+                requests.delete(
+                    f"{GO2RTC_URL}/api/streams",
+                    params={"src": lo_stream_name(cam["id"])},
+                    timeout=5,
+                )
+            except requests.RequestException:
+                pass
         return True
     except requests.RequestException:
         return False
 
 
 def unregister(cam_id):
-    for name in (cam_id, mjpeg_stream_name(cam_id)):
+    for name in (cam_id, mjpeg_stream_name(cam_id), lo_stream_name(cam_id)):
         try:
             requests.delete(f"{GO2RTC_URL}/api/streams", params={"src": name}, timeout=5)
         except requests.RequestException:
@@ -499,7 +537,9 @@ def manifest():
 # --------------------------------------------------------------------------- #
 @app.route("/remote")
 def remote_page():
-    return send_from_directory(STATIC_DIR, "remote.html")
+    # Remote Access is now a tab in the unified Manage page; admin.js opens it
+    # from the path. Kept as a route so existing bookmarks / QR links still work.
+    return send_from_directory(STATIC_DIR, "admin.html")
 
 
 def _load_remote():
@@ -561,7 +601,9 @@ def config():
 # --------------------------------------------------------------------------- #
 @app.route("/display")
 def display_page():
-    return send_from_directory(STATIC_DIR, "display.html")
+    # Display is now a tab in the unified Manage page (admin.js opens it from the
+    # path). Kept as a route so the old link / bookmark still lands on it.
+    return send_from_directory(STATIC_DIR, "admin.html")
 
 
 def _load_display():
@@ -631,6 +673,8 @@ def add_camera():
         "type": ctype,
         "fields": fields,
         "keep_warm": bool(body.get("keep_warm", False)),
+        "remote_quality": "low" if body.get("remote_quality") == "low" else "full",
+        "show_badge": bool(body.get("show_badge", True)),
         "stats": body.get("stats") if isinstance(body.get("stats"), dict) else {},
     }
     try:
@@ -659,6 +703,12 @@ def edit_camera(cam_id):
                 cam["fields"] = body.get("fields", cam["fields"])
                 if "keep_warm" in body:
                     cam["keep_warm"] = bool(body["keep_warm"])
+                if "remote_quality" in body:
+                    cam["remote_quality"] = (
+                        "low" if body["remote_quality"] == "low" else "full"
+                    )
+                if "show_badge" in body:
+                    cam["show_badge"] = bool(body["show_badge"])
                 if isinstance(body.get("stats"), dict):
                     cam["stats"] = body["stats"]
                 try:
@@ -716,6 +766,35 @@ def proxy_mjpeg():
     except requests.RequestException:
         abort(502)
     ctype = upstream.headers.get("Content-Type", "multipart/x-mixed-replace")
+
+    def generate():
+        try:
+            for chunk in upstream.iter_content(chunk_size=8192):
+                yield chunk
+        finally:
+            upstream.close()
+
+    return Response(stream_with_context(generate()), content_type=ctype)
+
+
+@app.route("/proxy/stream.mp4")
+def proxy_mp4():
+    """Fragmented-MP4 (H264) stream for the browser's Media Source player.
+
+    go2rtc *remuxes* the camera's native H264 into fMP4 here — no transcode —
+    so this carries ~5-10x less data than the MJPEG path and far lower latency
+    over a remote link. Used for H264 sources; native-MJPEG cameras and browsers
+    without MSE fall back to /proxy/stream.mjpeg on the client side. Same
+    chunked-passthrough shape as the MJPEG proxy, keeping go2rtc on the internal
+    network behind the single app port."""
+    src = request.args.get("src", "")
+    try:
+        upstream = requests.get(
+            f"{GO2RTC_URL}/api/stream.mp4", params={"src": src}, stream=True, timeout=15
+        )
+    except requests.RequestException:
+        abort(502)
+    ctype = upstream.headers.get("Content-Type", "video/mp4")
 
     def generate():
         try:

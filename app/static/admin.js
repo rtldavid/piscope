@@ -7,13 +7,41 @@ const URL_HINTS = {
   rtsp: 'Embed credentials in the URL if needed: rtsp://user:pass@192.168.1.40:554/Streaming/Channels/101',
 };
 
-// H264 sources are served via an ffmpeg transcode that can be kept warm.
-// IP cams are native MJPEG and already switch instantly, so no toggle.
+// H264 sources are served via an ffmpeg transcode that can be kept warm, and are
+// the only ones with a downscaled remote variant. IP cams are native MJPEG.
 const H264_TYPES = new Set(['bambu_x1', 'bambu_p1', 'prusa_buddy', 'rtsp', 'custom']);
 
 const $ = (id) => document.getElementById(id);
 let cameras = [];
 
+// --------------------------------------------------------------------------- //
+// Tabs
+// --------------------------------------------------------------------------- //
+function switchTab(name) {
+  document.querySelectorAll('#tabs .tab').forEach((b) => {
+    b.classList.toggle('on', b.dataset.tab === name);
+  });
+  document.querySelectorAll('.tab-panel').forEach((p) => {
+    p.classList.toggle('hidden', p.id !== `panel-${name}`);
+  });
+  if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
+}
+
+function initialTab() {
+  const h = location.hash.replace('#', '');
+  if (['feeds', 'display', 'remote'].includes(h)) return h;
+  if (location.pathname === '/display') return 'display';
+  if (location.pathname === '/remote') return 'remote';
+  return 'feeds';
+}
+
+document.querySelectorAll('#tabs .tab').forEach((b) => {
+  b.onclick = () => switchTab(b.dataset.tab);
+});
+
+// --------------------------------------------------------------------------- //
+// Feed form
+// --------------------------------------------------------------------------- //
 function showGroups() {
   const t = $('f-type').value;
   $('grp-url').classList.toggle('hidden', !(t === 'ip' || t === 'rtsp'));
@@ -21,6 +49,8 @@ function showGroups() {
   $('grp-prusa').classList.toggle('hidden', t !== 'prusa_buddy');
   $('grp-custom').classList.toggle('hidden', t !== 'custom');
   $('p1-extra').classList.toggle('hidden', t !== 'bambu_p1');
+  // The ~480p remote downscale only exists for H264 feeds.
+  $('grp-remote-quality').classList.toggle('hidden', !H264_TYPES.has(t));
   if (URL_HINTS[t]) $('hint-url').textContent = URL_HINTS[t];
 }
 $('f-type').onchange = showGroups;
@@ -72,7 +102,11 @@ function gather() {
     if (statsSource === 'bambu') stats.access_code = cred;
     else stats.api_key = cred;
   }
-  return { name, type, fields, stats };
+  return {
+    name, type, fields, stats,
+    remote_quality: H264_TYPES.has(type) && $('f-remote-quality').value === 'low' ? 'low' : 'full',
+    show_badge: $('f-show-badge').checked,
+  };
 }
 
 function validate(c) {
@@ -109,6 +143,7 @@ function resetForm() {
   $('f-stats-source').value = 'none'; $('f-stats-host').value = ''; $('f-stats-key').value = '';
   $('f-stats-progress').checked = false; $('f-stats-eta').checked = false; $('f-stats-bed').checked = false;
   $('f-stats-key-show').checked = false; $('f-stats-key').type = 'password';
+  $('f-remote-quality').value = 'full'; $('f-show-badge').checked = true;
   $('f-type').value = 'ip';
   $('form-title').textContent = 'Add a camera';
   $('save').textContent = 'Save camera';
@@ -126,6 +161,8 @@ function editCam(c) {
   if (c.fields.ip) { $('f-ip').value = c.fields.ip; $('f-prusa-ip').value = c.fields.ip; }
   if (c.fields.access_code) $('f-code').value = c.fields.access_code;
   if (c.fields.source) $('f-source').value = c.fields.source;
+  $('f-remote-quality').value = c.remote_quality === 'low' ? 'low' : 'full';
+  $('f-show-badge').checked = c.show_badge !== false;
   const sc = c.stats || {};
   $('f-stats-source').value = sc.source || 'none';
   $('f-stats-host').value = sc.host || '';
@@ -138,6 +175,7 @@ function editCam(c) {
   $('form-title').textContent = 'Edit camera';
   $('save').textContent = 'Update camera';
   $('cancel').classList.remove('hidden');
+  switchTab('feeds');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -185,10 +223,12 @@ function render() {
            title="Keep this stream warm for instant switching (uses ~1 CPU core while on)">
            WARM ${c.keep_warm ? '●' : '○'}</button>`
       : '';
+    const ldTag = c.remote_quality === 'low' ? '<span class="tg ld" title="Downscaled ~480p for remote">LD</span>' : '';
     li.innerHTML = `
       <span class="stat" id="st-${c.id}"></span>
       <span class="nm">${escapeHtml(c.name)}</span>
       <span class="tg">${TYPE_LABEL[c.type] || c.type}</span>
+      ${ldTag}
       <span class="actions">
         ${warmBtn}
         <button class="ghost" data-up>▲</button>
@@ -218,12 +258,108 @@ async function checkStatus() {
 }
 
 function escapeHtml(s) {
-  return s.replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  return String(s).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 }
 
+// --------------------------------------------------------------------------- //
+// Display tab
+// --------------------------------------------------------------------------- //
+let dSavedTimer = null;
+function flashDisplaySaved() {
+  const s = $('d-saved');
+  s.classList.add('on');
+  clearTimeout(dSavedTimer);
+  dSavedTimer = setTimeout(() => s.classList.remove('on'), 1300);
+}
+
+async function saveDisplay() {
+  try {
+    await fetch('/api/display', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        auto_advance: $('d-auto').checked,
+        grid: $('d-grid').checked,
+        interval: Number($('d-interval').value),
+      }),
+    });
+    flashDisplaySaved();
+  } catch (_) {}
+}
+
+async function loadDisplay() {
+  try {
+    const d = await (await fetch('/api/display')).json();
+    $('d-auto').checked = !!d.auto_advance;
+    $('d-grid').checked = !!d.grid;
+    $('d-interval').value = d.interval || 10;
+    $('d-interval-val').textContent = d.interval || 10;
+  } catch (_) {}
+}
+
+$('d-auto').onchange = saveDisplay;
+$('d-grid').onchange = saveDisplay;
+$('d-interval').oninput = () => { $('d-interval-val').textContent = $('d-interval').value; };
+$('d-interval').onchange = saveDisplay;
+
+// --------------------------------------------------------------------------- //
+// Remote Access tab
+// --------------------------------------------------------------------------- //
+function renderQR() {
+  const u = $('r-url').value.trim();
+  if (u) {
+    $('r-qr').innerHTML = `<img alt="QR code for ${u}" src="/remote/qr.svg?data=${encodeURIComponent(u)}">`;
+    $('r-qr-hint').innerHTML =
+      "Scan with your phone's camera to open PiScope, then <b>Add to Home Screen / Install</b>.";
+  } else {
+    $('r-qr').innerHTML = '';
+    $('r-qr-hint').textContent = 'Enter your URL above to get a scannable QR code.';
+  }
+}
+
+function flashBtn(btn, on, off) {
+  btn.textContent = on;
+  setTimeout(() => { btn.textContent = off; }, 1400);
+}
+
+async function saveRemote() {
+  const u = $('r-url').value.trim();
+  await fetch('/api/remote', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: u }),
+  });
+  flashBtn($('r-save'), 'Saved ✓', 'Save');
+}
+
+function copyFrom(id, btn) {
+  const el = $(id);
+  const text = (el.value !== undefined ? el.value : el.textContent).trim();
+  if (!text) return;
+  navigator.clipboard?.writeText(text);
+  if (btn) flashBtn(btn, 'Copied', 'Copy');
+}
+
+async function loadRemote() {
+  let saved = {};
+  try { saved = await (await fetch('/api/remote')).json(); } catch (_) {}
+  if (saved.url) $('r-url').value = saved.url;
+  renderQR();
+}
+
+$('r-url').addEventListener('input', renderQR);
+$('r-save').onclick = saveRemote;
+$('r-open').onclick = () => { const u = $('r-url').value.trim(); if (u) window.open(u, '_blank'); };
+document.querySelectorAll('.copy').forEach((b) => { b.onclick = () => copyFrom(b.dataset.copy, b); });
+
+// --------------------------------------------------------------------------- //
+// Boot
+// --------------------------------------------------------------------------- //
+switchTab(initialTab());
 showGroups();
 showStatsFields();
 load();
+loadDisplay();
+loadRemote();
 setInterval(checkStatus, 6000);
 
 // PWA: register the root-scoped service worker.

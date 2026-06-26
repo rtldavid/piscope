@@ -11,6 +11,16 @@ rtsp:
 
 webrtc:
   listen: ":8555"        # low-latency transport (used by PiScope's WebRTC mode)
+  # No STUN: don't gather public (srflx) candidates. The only path we want is the
+  # tailnet host candidate below, so nothing about the public IP ends up in the
+  # SDP and the connection stays strictly device-to-device over Tailscale.
+  ice_servers: []
+  candidates:
+    # Advertise the Pi's Tailscale IP (injected by start.sh via TAILSCALE_IP) so
+    # a remote phone connects device-to-device over the private tailnet — no
+    # public exposure. When TAILSCALE_IP is unset this is just ":8555", which
+    # go2rtc ignores, and WebRTC falls back to local candidates / isn't offered.
+    - "${TAILSCALE_IP}:8555"
 
 log:
   level: info

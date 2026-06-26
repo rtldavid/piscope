@@ -228,6 +228,22 @@ html, body {
 }
 .dots i.on { background: var(--accent); box-shadow: 0 0 0 2px rgba(255,255,255,.25), 0 1px 3px rgba(0,0,0,.6); }
 
+/* encode/transport badge — small pill just under the dots (top-right) */
+.encode-badge {
+  position: absolute; top: 36px; right: 20px; z-index: 4;
+  font-size: 10px; font-weight: 700; letter-spacing: .8px;
+  color: rgba(255,255,255,.92); background: rgba(0,0,0,.5);
+  padding: 2px 7px; border-radius: 3px; white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0,0,0,.9);
+}
+.grid-badge {
+  position: absolute; bottom: 9px; left: 10px; z-index: 2;
+  font-size: 10px; font-weight: 700; letter-spacing: .6px;
+  color: rgba(255,255,255,.9); background: rgba(0,0,0,.5);
+  padding: 1px 6px; border-radius: 3px; white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0,0,0,.9);
+}
+
 /* ============================ ADMIN (settings) ============================ */
 .admin { position: relative; z-index: 1; height: 100vh; height: 100dvh; overflow-y: auto; background: var(--bg); }
 .admin-wrap { max-width: 880px; margin: 0 auto; padding: 40px 24px 80px; }
@@ -331,6 +347,23 @@ button.warm.on:hover { background: var(--accent-2); border-color: var(--accent-2
   border: 1px solid var(--line-2); box-shadow: none;
 }
 .remote-cta.alt:hover { background: var(--panel-2); border-color: var(--accent); color: var(--accent); }
+
+/* Manage tabs */
+.admin-tabs .tab {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--panel); color: var(--text-dim);
+  border: 1px solid var(--line-2); box-shadow: none;
+  font-size: 13px; font-weight: 700; letter-spacing: .5px;
+  padding: 9px 16px; border-radius: 4px; cursor: pointer; transition: .15s;
+  width: auto;
+}
+.admin-tabs .tab:hover { color: var(--accent); border-color: var(--accent); }
+.admin-tabs .tab.on {
+  background: var(--accent); color: #fff; border-color: var(--accent);
+  box-shadow: 0 1px 4px rgba(0,0,0,.3);
+}
+.opt-label { display: block; font-size: 12px; color: var(--text-dim); margin: 2px 0 6px; }
+.tg.ld { background: var(--accent); color: #fff; }
 
 /* range slider (Display page) — override the generic input styling */
 .slider {
