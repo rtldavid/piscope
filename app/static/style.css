@@ -174,19 +174,25 @@ html, body {
 .grid-feed { width: 100%; height: 100%; object-fit: contain; display: block; }
 .grid-tag {
   position: absolute; top: 8px; left: 10px; z-index: 2;
-  font-weight: 700; font-size: 12px; color: #fff;
+  font-weight: 700; font-size: 36px; color: #fff;
   text-shadow: 0 1px 5px rgba(0,0,0,.9);
   max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .grid-eta {
   position: absolute; top: 7px; right: 9px; z-index: 2;
-  font-weight: 700; font-size: 12px; color: #fff; white-space: nowrap;
-  background: rgba(0,0,0,.5); padding: 2px 8px; border-radius: 3px;
+  font-weight: 700; font-size: 36px; color: #fff; white-space: nowrap;
+  background: rgba(0,0,0,.5); padding: 4px 12px; border-radius: 4px;
+  text-shadow: 0 1px 5px rgba(0,0,0,.9);
+}
+.grid-bed {
+  position: absolute; right: 9px; bottom: 36px; z-index: 2;
+  font-weight: 700; font-size: 30px; color: #fff; white-space: nowrap;
+  background: rgba(0,0,0,.5); padding: 4px 12px; border-radius: 4px;
   text-shadow: 0 1px 5px rgba(0,0,0,.9);
 }
 .grid-bar {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
-  height: 7px; background: rgba(255,255,255,.18);
+  height: 28px; background: rgba(255,255,255,.18);
 }
 .grid-bar span {
   display: block; height: 100%; width: 0; background: var(--accent);
@@ -237,7 +243,7 @@ html, body {
   text-shadow: 0 1px 4px rgba(0,0,0,.9);
 }
 .grid-badge {
-  position: absolute; bottom: 9px; left: 10px; z-index: 2;
+  position: absolute; bottom: 36px; left: 10px; z-index: 2;
   font-size: 10px; font-weight: 700; letter-spacing: .6px;
   color: rgba(255,255,255,.9); background: rgba(0,0,0,.5);
   padding: 1px 6px; border-radius: 3px; white-space: nowrap;
@@ -420,6 +426,12 @@ button.warm.on:hover { background: var(--accent-2); border-color: var(--accent-2
   .nav { bottom: calc(18px + env(safe-area-inset-bottom)); }
   .stats { bottom: calc(22px + env(safe-area-inset-bottom)); }
   .feed-index { bottom: calc(18px + env(safe-area-inset-bottom)); }
+  /* grid view: the big console sizes are way too large on a phone */
+  .grid-tag { font-size: 15px; }
+  .grid-eta { font-size: 15px; padding: 2px 8px; }
+  .grid-bed { font-size: 13px; padding: 2px 8px; bottom: 16px; }
+  .grid-badge { font-size: 10px; bottom: 16px; }
+  .grid-bar { height: 12px; }
 }
 
 /* Portrait phones: video pinned to the top; the black space below it is two
@@ -455,4 +467,22 @@ button.warm.on:hover { background: var(--accent-2); border-color: var(--accent-2
   }
   .swap { width: min(38vw, 84cqh); height: min(38vw, 84cqh); }
   .swap svg { width: 46%; height: 46%; }
+
+  /* grid view: pack the stats into the black band under each letterboxed feed —
+     time-left drops to the bottom-right next to the encode badge, and bed temp
+     centers in the dead space just above that row. */
+  .grid-eta { top: auto; bottom: 16px; right: 9px; }
+  .grid-bed {
+    left: 50%; right: auto; transform: translateX(-50%); bottom: 42px;
+  }
+}
+
+/* landscape phones (wider than 600px but short) — same shrink as portrait so
+   the grid overlays don't render at console size. */
+@media (orientation: landscape) and (max-height: 600px) {
+  .grid-tag { font-size: 15px; }
+  .grid-eta { font-size: 15px; padding: 2px 8px; }
+  .grid-bed { font-size: 13px; padding: 2px 8px; bottom: 16px; }
+  .grid-badge { font-size: 10px; bottom: 16px; }
+  .grid-bar { height: 12px; }
 }

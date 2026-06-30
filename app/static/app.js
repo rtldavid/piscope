@@ -252,6 +252,7 @@ function renderGrid() {
       <div class="grid-tag">${escapeHtml(c.name)}</div>
       <div class="grid-badge hidden"></div>
       <div class="grid-eta hidden"></div>
+      <div class="grid-bed hidden"></div>
       <div class="grid-bar hidden"><span></span></div>`;
     g.appendChild(cell);
     const badge = cell.querySelector('.grid-badge');
@@ -281,7 +282,7 @@ function startGridStats() {
       if (gridEta[id] != null && gridEta[id] > 0) {
         gridEta[id] -= 1;
         const el = cell.querySelector('.grid-eta');
-        if (!el.classList.contains('hidden')) el.textContent = fmtEta(gridEta[id]);
+        if (!el.classList.contains('hidden')) el.textContent = `${fmtEta(gridEta[id])} left`;
       }
     });
   }, 1000);
@@ -316,8 +317,15 @@ async function pollGridStats() {
     const tl = (printing && r.time_left != null) ? Number(r.time_left) : null;
     const showEta = tl != null && configured && sc.show_eta;
     gridEta[c.id] = showEta ? tl : null;
-    if (showEta) eta.textContent = fmtEta(tl);
+    if (showEta) eta.textContent = `${fmtEta(tl)} left`;
     eta.classList.toggle('hidden', !showEta);
+
+    // bed temp shows whenever the printer is reachable (print running or not)
+    const bedEl = cell.querySelector('.grid-bed');
+    const bed = (!r.error && r.bed_temp != null) ? Number(r.bed_temp) : null;
+    const showBed = bed != null && configured && sc.show_bed;
+    if (showBed) bedEl.textContent = `${Math.round(bed)}°C bed`;
+    bedEl.classList.toggle('hidden', !showBed);
   }));
 }
 
