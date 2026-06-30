@@ -74,7 +74,7 @@ async function reload() {
 function showEmpty() {
   empty.classList.remove('hidden');
   if (feedPlayer) { feedPlayer.stop(); feedPlayer = null; }
-  setBadge(null);
+  setBadge(null); setNoSignal(false);
   feed.classList.add('hidden'); meta.classList.add('hidden'); idxEl.classList.add('hidden');
   $('nav').classList.add('hidden'); $('dots').classList.add('hidden');
   stopGridPlayers();
@@ -108,9 +108,10 @@ function show(i, force = false) {
   // play via WebRTC / MSE / MJPEG — player.js picks the best the link allows.
   if (feedPlayer) feedPlayer.stop();
   setBadge(null);
+  setNoSignal(false);
   feedPlayer = createFeed($('feed-video'), feed, cam, {
-    onLive: () => setRec(true),
-    onError: () => setRec(false),
+    onLive: () => { setRec(true); setNoSignal(false); },
+    onError: () => { setRec(false); setNoSignal(true); },
     webrtc: cfg.webrtc_enabled,
     onMode: (m) => setBadge(cam.show_badge === false ? null : m),
   });
@@ -213,7 +214,7 @@ function enterGrid() {
   gridActive = true;
   clearStats();
   if (feedPlayer) { feedPlayer.stop(); feedPlayer = null; }
-  setBadge(null);
+  setBadge(null); setNoSignal(false);
   feed.classList.add('hidden'); $('feed-video').classList.add('hidden');
   meta.classList.add('hidden'); idxEl.classList.add('hidden');
   $('stats').classList.add('hidden'); $('nav').classList.add('hidden');
@@ -249,6 +250,17 @@ function renderGrid() {
     cell.innerHTML = `
       <video class="grid-feed hidden" muted playsinline></video>
       <img class="grid-feed" alt="">
+      <div class="no-signal hidden">
+        <div class="ns-box">
+          <svg class="ns-x" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="3" y1="3" x2="35" y2="35"></line>
+            <line x1="97" y1="3" x2="65" y2="35"></line>
+            <line x1="3" y1="97" x2="35" y2="65"></line>
+            <line x1="97" y1="97" x2="65" y2="65"></line>
+          </svg>
+          <span class="ns-text">NO SIGNAL</span>
+        </div>
+      </div>
       <div class="grid-tag">${escapeHtml(c.name)}</div>
       <div class="grid-badge hidden"></div>
       <div class="grid-eta hidden"></div>
@@ -256,12 +268,15 @@ function renderGrid() {
       <div class="grid-bar hidden"><span></span></div>`;
     g.appendChild(cell);
     const badge = cell.querySelector('.grid-badge');
+    const nosig = cell.querySelector('.no-signal');
     gridPlayers[c.id] = createFeed(
       cell.querySelector('video.grid-feed'),
       cell.querySelector('img.grid-feed'),
       c,
       {
         webrtc: cfg.webrtc_enabled,
+        onLive: () => nosig.classList.add('hidden'),
+        onError: () => nosig.classList.remove('hidden'),
         onMode: (m) => {
           const show = c.show_badge !== false && m;
           badge.textContent = show ? m : '';
@@ -346,6 +361,12 @@ function setBadge(mode) {
   if (!b) return;
   b.textContent = mode || '';
   b.classList.toggle('hidden', !mode);
+}
+
+// "NO SIGNAL" placeholder over the single feed when it can't connect.
+function setNoSignal(on) {
+  const el = $('no-signal');
+  if (el) el.classList.toggle('hidden', !on);
 }
 
 function renderDots() {

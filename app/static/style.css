@@ -199,6 +199,27 @@ html, body {
   transition: width .6s ease;
 }
 
+/* "no signal" placeholder — shown when a feed can't connect, instead of a black
+   pane or a broken-image icon. Charcoal like the title bar, a thin box at 70% of
+   the pane, and an X whose arms stop short of the centered text. */
+.no-signal {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--chrome); pointer-events: none;
+}
+.ns-box {
+  position: relative; width: 70%; height: 70%;
+  border: 1.5px solid rgba(255,255,255,.22);
+  display: flex; align-items: center; justify-content: center;
+}
+.ns-x { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ns-x line { stroke: rgba(255,255,255,.22); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ns-text {
+  position: relative; font-weight: 700; letter-spacing: 3px; text-transform: uppercase;
+  color: rgba(255,255,255,.45); font-size: clamp(13px, 3vw, 26px);
+}
+.grid-cell .ns-text { font-size: clamp(9px, 1.7vw, 15px); letter-spacing: 2px; }
+
 /* empty state */
 .empty {
   text-align: center; color: var(--text-dim); padding: 40px;
