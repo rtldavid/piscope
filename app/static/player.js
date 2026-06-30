@@ -40,8 +40,12 @@ const MSE_OK = !!MS_IMPL &&
   MS_IMPL.isTypeSupported('video/mp4; codecs="avc1.640029"');
 
 const MAX_BUFFER = 30;   // seconds of media to retain before trimming
-const TARGET_LAT = 2.5;  // seconds behind live we aim to sit (a jitter cushion)
-const MAX_DRIFT = 12;    // seconds behind live before we give up and hard-seek
+const PREBUFFER = 2.5;   // seconds to buffer BEFORE starting playback (the cushion)
+const TARGET_LAT = 2.5;  // seconds behind live we aim to sit after a recovery seek
+const MAX_DRIFT = 8;     // seconds behind live before we snap forward to live
+const STALL_MS = 1200;   // frozen this long WITH data buffered ahead => seek to live
+const HARD_STALL_MS = 3500;  // frozen this long with NO data ahead => reconnect the stream
+const RECONNECT_MIN_MS = 2500;  // floor between reconnects so recovery can't busy-loop
 
 // MJPEG is the floor: when WebRTC and MSE both fail we drop to it. (The on-screen
 // encode badge shows which transport is live, so the fallback is never silent.)
@@ -52,6 +56,8 @@ function createFeed(video, img, cam, { onLive, onError, onMode, webrtc } = {}) {
   let ms = null, sb = null, reader = null, abort = null, trimTimer = null, objUrl = null;
   let playWatch = null, reconnectTimer = null, started = false;
   let rtc = null, rtcWatch = null;
+  let lastT = 0, lastAdvanceAt = 0, lastSeekAt = 0;   // stall detector: playhead pos + when it last moved + last recovery seek
+  let startedPlay = false, lastReconnectAt = 0;       // prebuffer gate + reconnect throttle
   const queue = [];
 
   // Remote (cellular) viewers of a "low quality" camera get the downscaled
@@ -63,7 +69,11 @@ function createFeed(video, img, cam, { onLive, onError, onMode, webrtc } = {}) {
   function emitLive() { if (!stopped && onLive) onLive(); }
   function emitError() { if (!stopped && onError) onError(); }
   function emitMode(base) { if (!stopped && onMode) onMode(lo ? `${base} 480p` : base); }
-  function onPlaying() { started = true; emitMode('H264'); emitLive(); }
+  function onPlaying() {
+    started = true;
+    lastT = video.currentTime; lastAdvanceAt = performance.now(); lastSeekAt = 0;
+    emitMode('H264'); emitLive();
+  }
 
   // ---- MJPEG fallback (the original, always-works path) --------------------
   function useImg() {
@@ -183,8 +193,9 @@ function createFeed(video, img, cam, { onLive, onError, onMode, webrtc } = {}) {
 
     img.classList.add('hidden');
     img.removeAttribute('src');
+    startedPlay = false;
     video.muted = true;
-    video.autoplay = true;
+    video.autoplay = false;   // we start playback ourselves once a cushion exists
     video.playsInline = true;
     video.classList.remove('hidden');
 
@@ -200,17 +211,17 @@ function createFeed(video, img, cam, { onLive, onError, onMode, webrtc } = {}) {
     video.addEventListener('error', fallback, { once: true });
     video.removeEventListener('playing', onPlaying);
     video.addEventListener('playing', onPlaying);
-    // autoplay+muted usually starts on its own; nudge it once data is decodable.
-    video.addEventListener('canplay', () => { video.play().catch(() => {}); }, { once: true });
-    video.addEventListener('loadeddata', () => { video.play().catch(() => {}); }, { once: true });
+    // Playback is started by maybeStart() once PREBUFFER seconds are buffered, so
+    // we sit a real cushion behind the live edge instead of riding it. iOS's
+    // ManagedMediaSource ends a starved live source instantly; a cushion is what
+    // keeps it alive across normal network jitter.
 
     // Watchdog: some browsers (notably iPhone ManagedMediaSource) can accept the
     // stream yet never paint a frame, with no 'error' to catch — a silent black
-    // screen. If playback hasn't actually advanced shortly after data arrives,
-    // bail to the always-works MJPEG path so the user never gets a blank feed.
+    // screen. Allow time to prebuffer + start before bailing to MJPEG.
     playWatch = setTimeout(() => {
       if (!stopped && !started && (video.readyState < 3 || video.currentTime === 0)) fallback();
-    }, 6000);
+    }, 10000);
 
     ms.addEventListener('sourceopen', () => {
       if (objUrl) { URL.revokeObjectURL(objUrl); objUrl = null; }
@@ -222,7 +233,7 @@ function createFeed(video, img, cam, { onLive, onError, onMode, webrtc } = {}) {
       sb.addEventListener('updateend', pump);
       sb.addEventListener('error', fallback);
       reader = resp.body.getReader();
-      trimTimer = setInterval(trim, 2000);
+      trimTimer = setInterval(trim, 1000);
       readLoop();
     }, { once: true });
   }
@@ -239,7 +250,7 @@ function createFeed(video, img, cam, { onLive, onError, onMode, webrtc } = {}) {
   }
 
   function pump() {
-    if (stopped || !sb || sb.updating || !queue.length) return;
+    if (stopped || !sb || sb.updating || !queue.length) { maybeStart(); return; }
     const chunk = queue.shift();
     try {
       sb.appendBuffer(chunk);
@@ -251,41 +262,102 @@ function createFeed(video, img, cam, { onLive, onError, onMode, webrtc } = {}) {
         fallback();
       }
     }
+    maybeStart();
   }
 
-  // Drop old buffered media (bounded memory + latency) and snap to the live edge
-  // if we've drifted behind. Runs on its own timer so it never races appendBuffer.
+  // Hold playback until PREBUFFER seconds are buffered, then start from the
+  // oldest buffered frame so we play a cushion behind the live edge.
+  function maybeStart() {
+    if (stopped || startedPlay || !sb) return;
+    let len, start, end;
+    try {
+      len = sb.buffered.length;
+      if (!len) return;
+      start = sb.buffered.start(0);
+      end = sb.buffered.end(len - 1);
+    } catch (_) { return; }
+    if (end - start >= PREBUFFER) {
+      startedPlay = true;
+      try { if (video.currentTime < start) video.currentTime = start; } catch (_) {}
+      video.play().catch(() => {});
+    }
+  }
+
+  // Runs every second. Two jobs: keep the playhead alive (stall recovery) and
+  // bound memory. The recovery half MUST run even while sb.updating is true —
+  // the iOS wedge we recover from leaves appendBuffer stuck (updating === true
+  // forever), so gating the whole function on !sb.updating (the old bug) meant
+  // we bailed before ever recovering. Reading currentTime / buffered ranges is
+  // safe mid-update; only sb.remove() needs an idle buffer.
   function trim(force) {
-    if (stopped || !sb || sb.updating || !sb.buffered.length) return;
-    const start = sb.buffered.start(0);
-    const end = sb.buffered.end(sb.buffered.length - 1);
+    if (stopped || !sb) return;
+
+    // iOS ManagedMediaSource ends a starved live source: the <video> fires
+    // 'ended'/'pause' and the SourceBuffer detaches, after which reading
+    // sb.buffered throws. Catch that and rebuild the pipeline rather than dying.
+    let buffered, haveBuf, start, end;
+    try {
+      buffered = sb.buffered;
+      haveBuf = buffered.length > 0;
+      start = haveBuf ? buffered.start(0) : 0;
+      end = haveBuf ? buffered.end(buffered.length - 1) : 0;
+    } catch (_) { return reconnectMse(); }
+
+    if (video.ended) return reconnectMse();
+
+    // ---- stall recovery (independent of sb.updating) ----
+    if (startedPlay && video.readyState >= 1 && !video.paused) {
+      const now = performance.now();
+      const t = video.currentTime;
+      if (t > lastT + 0.02) { lastT = t; lastAdvanceAt = now; lastSeekAt = 0; }
+      const frozenMs = now - lastAdvanceAt;   // wall time since the playhead last moved
+      const drift = end - t;
+      if (frozenMs > HARD_STALL_MS) {
+        // Playhead dead too long — appendBuffer wedged or the fetch stalled.
+        // A seek can't revive a frozen pipeline; reopen the whole thing at live.
+        return reconnectMse();
+      }
+      if (frozenMs > STALL_MS) {
+        // Frozen but buffered video sits ahead — skip to the live cushion.
+        // Throttled; if the seek doesn't take, frozenMs climbs to HARD_STALL_MS
+        // and we reconnect instead.
+        if (drift > 0.5 && now - lastSeekAt > 1500) {
+          const to = end - TARGET_LAT;
+          if (to > start && Math.abs(to - t) > 0.3) {
+            try { video.currentTime = to; } catch (_) {}
+            try { video.play().catch(() => {}); } catch (_) {}
+          }
+          lastSeekAt = now;
+        }
+      } else if (drift > MAX_DRIFT) {
+        try { video.currentTime = end - TARGET_LAT; } catch (_) {}
+      }
+    }
+
+    // ---- bounded memory (needs an idle buffer) ----
+    if (sb.updating || !haveBuf) return;
     if (force || end - start > MAX_BUFFER) {
       const to = Math.max(start + 1, (video.currentTime || end) - 8);
-      if (to > start) { try { sb.remove(start, to); } catch (_) {} return; }
-    }
-    // Keep latency bounded without the stutter a seek causes. A seek lands on a
-    // non-keyframe and stalls until the next keyframe arrives — which is exactly
-    // the "good for a few seconds then choppy" symptom. Instead, nudge playback
-    // a touch faster when we fall behind so we drift back to live smoothly, and
-    // only hard-seek if we've fallen hopelessly behind (a long stall).
-    if (video.readyState > 1) {
-      const drift = end - video.currentTime;
-      if (drift > MAX_DRIFT) {
-        // Hopelessly behind (a long stall) — jump forward, but land on the
-        // cushion, not the bleeding edge, so we don't immediately re-starve.
-        try { video.currentTime = end - TARGET_LAT; } catch (_) {}
-        video.playbackRate = 1.0;
-      } else if (drift > TARGET_LAT + 2) {
-        video.playbackRate = 1.05;   // a bit behind target — ease back gently
-      } else if (drift < 1.0) {
-        video.playbackRate = 0.97;   // too close to the edge — protect the cushion
-      } else {
-        video.playbackRate = 1.0;
-      }
+      if (to > start) { try { sb.remove(start, to); } catch (_) {} }
     }
   }
 
   function cancelBody(resp) { try { resp.body.cancel(); } catch (_) {} }
+
+  // Hard-stall recovery: drop the wedged MediaSource/SourceBuffer/fetch and
+  // reopen a fresh one at the live edge. Reuses the MSE path (not MJPEG) so we
+  // stay on H264; a brief reconnect blip beats a permanent freeze.
+  function reconnectMse() {
+    if (stopped || reconnectTimer) return;
+    const now = performance.now();
+    const wait = Math.max(200, RECONNECT_MIN_MS - (now - lastReconnectAt));
+    lastReconnectAt = now + wait;
+    cleanupMse();
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      if (!stopped) useMse();
+    }, wait);
+  }
 
   function cleanupMse() {
     if (trimTimer) { clearInterval(trimTimer); trimTimer = null; }
@@ -299,6 +371,17 @@ function createFeed(video, img, cam, { onLive, onError, onMode, webrtc } = {}) {
   }
 
   // ---- start ---------------------------------------------------------------
+  // iOS suspends a backgrounded PWA: JS timers stop and the <video> freezes in
+  // place. On return to foreground the MSE buffer is stale (stuck far behind a
+  // live edge that moved on without us) and nothing restarts it — the classic
+  // "came back and it's frozen forever". So when we become visible again, reopen
+  // the stream at live. (WebRTC/MJPEG resume on their own; this targets MSE.)
+  function onVisibility() {
+    if (stopped) return;
+    if (!document.hidden && !usingImg && !rtc && (sb || ms || reconnectTimer)) reconnectMse();
+  }
+  document.addEventListener('visibilitychange', onVisibility);
+
   if (webrtc && RTC_OK && REMOTE && H264_TYPES.has(cam.type)) useWebRTC();
   else if (MSE_OK && H264_TYPES.has(cam.type)) useMse();
   else useImg();
@@ -306,6 +389,7 @@ function createFeed(video, img, cam, { onLive, onError, onMode, webrtc } = {}) {
   return {
     stop() {
       stopped = true;
+      document.removeEventListener('visibilitychange', onVisibility);
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
       cleanupRtc();
       cleanupMse();
