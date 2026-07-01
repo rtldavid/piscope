@@ -51,7 +51,7 @@ const RECONNECT_MIN_MS = 2500;  // floor between reconnects so recovery can't bu
 // encode badge shows which transport is live, so the fallback is never silent.)
 const ALLOW_MJPEG_FALLBACK = true;
 
-function createFeed(video, img, cam, { onLive, onError, onMode, webrtc } = {}) {
+function createFeed(video, img, cam, { onLive, onError, onMode, onWait, webrtc } = {}) {
   let stopped = false, usingImg = false;
   let ms = null, sb = null, reader = null, abort = null, trimTimer = null, objUrl = null;
   let playWatch = null, reconnectTimer = null, started = false;
@@ -68,6 +68,9 @@ function createFeed(video, img, cam, { onLive, onError, onMode, webrtc } = {}) {
 
   function emitLive() { if (!stopped && onLive) onLive(); }
   function emitError() { if (!stopped && onError) onError(); }
+  // Fired whenever we (re)start connecting and no frame is showing yet, so the
+  // UI can spin a loading indicator until emitLive/emitError resolves it.
+  function emitWait() { if (!stopped && onWait) onWait(); }
   function emitMode(base) { if (!stopped && onMode) onMode(lo ? `${base} 480p` : base); }
   function onPlaying() {
     started = true;
@@ -91,6 +94,7 @@ function createFeed(video, img, cam, { onLive, onError, onMode, webrtc } = {}) {
 
   function fallback() {
     if (stopped) return;
+    emitWait();
     cleanupMse();
     if (ALLOW_MJPEG_FALLBACK) { useImg(); return; }
     // Fallback disabled: stay on H264 — briefly wait, then reconnect the MSE
@@ -349,6 +353,7 @@ function createFeed(video, img, cam, { onLive, onError, onMode, webrtc } = {}) {
   // stay on H264; a brief reconnect blip beats a permanent freeze.
   function reconnectMse() {
     if (stopped || reconnectTimer) return;
+    emitWait();
     const now = performance.now();
     const wait = Math.max(200, RECONNECT_MIN_MS - (now - lastReconnectAt));
     lastReconnectAt = now + wait;
@@ -382,6 +387,7 @@ function createFeed(video, img, cam, { onLive, onError, onMode, webrtc } = {}) {
   }
   document.addEventListener('visibilitychange', onVisibility);
 
+  emitWait();
   if (webrtc && RTC_OK && REMOTE && H264_TYPES.has(cam.type)) useWebRTC();
   else if (MSE_OK && H264_TYPES.has(cam.type)) useMse();
   else useImg();

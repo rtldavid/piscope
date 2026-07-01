@@ -74,7 +74,7 @@ async function reload() {
 function showEmpty() {
   empty.classList.remove('hidden');
   if (feedPlayer) { feedPlayer.stop(); feedPlayer = null; }
-  setBadge(null); setNoSignal(false);
+  setBadge(null); setNoSignal(false); setSpinner(false);
   feed.classList.add('hidden'); meta.classList.add('hidden'); idxEl.classList.add('hidden');
   $('nav').classList.add('hidden'); $('dots').classList.add('hidden');
   stopGridPlayers();
@@ -109,9 +109,11 @@ function show(i, force = false) {
   if (feedPlayer) feedPlayer.stop();
   setBadge(null);
   setNoSignal(false);
+  setSpinner(true);
   feedPlayer = createFeed($('feed-video'), feed, cam, {
-    onLive: () => { setRec(true); setNoSignal(false); },
-    onError: () => { setRec(false); setNoSignal(true); },
+    onWait: () => { setSpinner(true); setNoSignal(false); },
+    onLive: () => { setSpinner(false); setRec(true); setNoSignal(false); },
+    onError: () => { setSpinner(false); setRec(false); setNoSignal(true); },
     webrtc: cfg.webrtc_enabled,
     onMode: (m) => setBadge(cam.show_badge === false ? null : m),
   });
@@ -219,7 +221,7 @@ function enterGrid() {
   gridActive = true;
   clearStats();
   if (feedPlayer) { feedPlayer.stop(); feedPlayer = null; }
-  setBadge(null); setNoSignal(false);
+  setBadge(null); setNoSignal(false); setSpinner(false);
   feed.classList.add('hidden'); $('feed-video').classList.add('hidden');
   meta.classList.add('hidden'); idxEl.classList.add('hidden');
   $('stats').classList.add('hidden'); $('nav').classList.add('hidden');
@@ -266,6 +268,22 @@ function renderGrid() {
           <span class="ns-text">NO SIGNAL</span>
         </div>
       </div>
+      <div class="spinner hidden" aria-hidden="true">
+        <svg class="spin" viewBox="0 0 24 24">
+          <line x1="12" y1="3" x2="12" y2="6.6" transform="rotate(0 12 12)"   opacity=".14"/>
+          <line x1="12" y1="3" x2="12" y2="6.6" transform="rotate(30 12 12)"  opacity=".17"/>
+          <line x1="12" y1="3" x2="12" y2="6.6" transform="rotate(60 12 12)"  opacity=".21"/>
+          <line x1="12" y1="3" x2="12" y2="6.6" transform="rotate(90 12 12)"  opacity=".27"/>
+          <line x1="12" y1="3" x2="12" y2="6.6" transform="rotate(120 12 12)" opacity=".34"/>
+          <line x1="12" y1="3" x2="12" y2="6.6" transform="rotate(150 12 12)" opacity=".43"/>
+          <line x1="12" y1="3" x2="12" y2="6.6" transform="rotate(180 12 12)" opacity=".52"/>
+          <line x1="12" y1="3" x2="12" y2="6.6" transform="rotate(210 12 12)" opacity=".62"/>
+          <line x1="12" y1="3" x2="12" y2="6.6" transform="rotate(240 12 12)" opacity=".72"/>
+          <line x1="12" y1="3" x2="12" y2="6.6" transform="rotate(270 12 12)" opacity=".82"/>
+          <line x1="12" y1="3" x2="12" y2="6.6" transform="rotate(300 12 12)" opacity=".92"/>
+          <line x1="12" y1="3" x2="12" y2="6.6" transform="rotate(330 12 12)" opacity="1"/>
+        </svg>
+      </div>
       <div class="grid-tag">${escapeHtml(c.name)}</div>
       <div class="grid-badge hidden"></div>
       <div class="grid-eta hidden"></div>
@@ -275,14 +293,16 @@ function renderGrid() {
     g.appendChild(cell);
     const badge = cell.querySelector('.grid-badge');
     const nosig = cell.querySelector('.no-signal');
+    const spin = cell.querySelector('.spinner');
     gridPlayers[c.id] = createFeed(
       cell.querySelector('video.grid-feed'),
       cell.querySelector('img.grid-feed'),
       c,
       {
         webrtc: cfg.webrtc_enabled,
-        onLive: () => nosig.classList.add('hidden'),
-        onError: () => nosig.classList.remove('hidden'),
+        onWait: () => { spin.classList.remove('hidden'); nosig.classList.add('hidden'); },
+        onLive: () => { spin.classList.add('hidden'); nosig.classList.add('hidden'); },
+        onError: () => { spin.classList.add('hidden'); nosig.classList.remove('hidden'); },
         onMode: (m) => {
           const show = c.show_badge !== false && m;
           badge.textContent = show ? m : '';
@@ -378,6 +398,12 @@ function setBadge(mode) {
 // "NO SIGNAL" placeholder over the single feed when it can't connect.
 function setNoSignal(on) {
   const el = $('no-signal');
+  if (el) el.classList.toggle('hidden', !on);
+}
+
+// Loading spinner over the single feed while the player connects / catches up.
+function setSpinner(on) {
+  const el = $('spinner');
   if (el) el.classList.toggle('hidden', !on);
 }
 
