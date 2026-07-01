@@ -316,13 +316,35 @@ def fetch_prusa(cam, sc):
             data = r.json()
             job = data.get("job") or {}
             printer = data.get("printer") or {}
-            return {
+            reading = {
                 "progress": job.get("progress"),
                 "time_left": job.get("time_remaining"),
+                "elapsed": job.get("time_printing"),
                 "state": printer.get("state"),
                 "bed_temp": printer.get("temp_bed"),
+                "bed_target": printer.get("target_bed"),
+                "nozzle_temp": printer.get("temp_nozzle"),
+                "nozzle_target": printer.get("target_nozzle"),
+                "z_height": printer.get("axis_z"),
+                "flow": printer.get("flow"),
+                "speed": printer.get("speed"),
+                "fan_hotend": printer.get("fan_hotend"),
+                "fan_print": printer.get("fan_print"),
                 "chamber_temp": printer.get("temp_chamber"),
             }
+            # Material only comes from the legacy OctoPrint-style endpoint.
+            try:
+                lr = requests.get(
+                    f"{scheme}://{host}/api/printer",
+                    headers=headers, timeout=4, verify=False,
+                )
+                if lr.status_code == 200:
+                    mat = ((lr.json() or {}).get("telemetry") or {}).get("material")
+                    if mat:
+                        reading["material"] = mat
+            except requests.RequestException:
+                pass
+            return reading
     return {"error": True}
 
 
@@ -478,10 +500,14 @@ STATS_PROVIDERS = {"prusa": fetch_prusa, "bambu": fetch_bambu, "klipper": fetch_
 
 def stats_active(sc):
     """True if this camera's stats config should be polled."""
-    return (
-        isinstance(sc, dict)
-        and sc.get("source") in STATS_PROVIDERS
-        and bool(sc.get("show_progress") or sc.get("show_eta"))
+    if not (isinstance(sc, dict) and sc.get("source") in STATS_PROVIDERS):
+        return False
+    fields = sc.get("fields")
+    return bool(
+        sc.get("show_progress")
+        or (isinstance(fields, list) and fields)
+        # legacy boolean shape, still honoured until the camera is re-saved
+        or sc.get("show_eta") or sc.get("show_bed") or sc.get("show_chamber")
     )
 
 

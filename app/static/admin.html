@@ -104,11 +104,18 @@
               <label id="stats-cred-label">PrusaLink API key</label>
               <input id="f-stats-key" type="password" autocomplete="off" placeholder="API key from PrusaLink">
               <label class="chk chk-inline"><input type="checkbox" id="f-stats-key-show"> Show</label>
-              <div class="checks">
+              <div class="stats-picks">
                 <label class="chk"><input type="checkbox" id="f-stats-progress"> Show progress ring</label>
-                <label class="chk"><input type="checkbox" id="f-stats-eta"> Show time-left</label>
-                <label class="chk"><input type="checkbox" id="f-stats-bed"> Show bed temp</label>
-                <label class="chk"><input type="checkbox" id="f-stats-chamber"> Show chamber temp</label>
+                <div class="dropdown" id="stats-dd">
+                  <button type="button" class="dd-toggle" id="stats-dd-toggle" aria-expanded="false">
+                    <span id="stats-dd-label">Add statistics…</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                  </button>
+                  <div class="dd-panel hidden" id="stats-dd-panel">
+                    <input type="text" class="dd-search" id="stats-dd-search" placeholder="Search statistics…" autocomplete="off">
+                    <div class="dd-options" id="stats-dd-options"></div>
+                  </div>
+                </div>
               </div>
               <div class="hint" id="stats-hint-prusa">
                 Read-only print progress &amp; time remaining, overlaid on the feed (bottom-right).
@@ -248,6 +255,7 @@
       </section>
     </div>
   </div>
+  <script src="/static/stats-catalog.js"></script>
   <script src="/static/admin.js"></script>
 </body>
 </html>

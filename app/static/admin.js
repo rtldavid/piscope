@@ -73,8 +73,75 @@ function showStatsFields() {
     $('f-stats-key').placeholder = ui.ph;
     $('stats-host-note').textContent = ui.note;
   }
+  // Drop any picked stat the new source can't provide, then refresh the picker.
+  const valid = new Set(STAT_DEFS.optionsFor(src).map(([k]) => k));
+  [...statsSelected].forEach((k) => { if (!valid.has(k)) statsSelected.delete(k); });
+  updateStatLabel();
+  if (!$('stats-dd-panel').classList.contains('hidden')) renderStatOptions();
 }
 $('f-stats-source').onchange = showStatsFields;
+
+// ---- searchable multi-select stat picker ------------------------------------
+const statsSelected = new Set();   // field keys chosen for this camera
+
+// Selected fields in catalog order (what gets saved / rendered).
+function selectedStatFields() {
+  return STAT_DEFS.optionsFor($('f-stats-source').value)
+    .map(([k]) => k).filter((k) => statsSelected.has(k));
+}
+
+function updateStatLabel() {
+  const sel = selectedStatFields();
+  const lbl = $('stats-dd-label');
+  lbl.classList.toggle('dd-placeholder', sel.length === 0);
+  if (!sel.length) { lbl.textContent = 'Add statistics…'; return; }
+  const names = sel.map((k) => STAT_DEFS.DEFS[k].label);
+  lbl.textContent = names.length <= 2 ? names.join(', ') : `${names.length} statistics`;
+}
+
+function renderStatOptions() {
+  const q = ($('stats-dd-search').value || '').trim().toLowerCase();
+  const opts = STAT_DEFS.optionsFor($('f-stats-source').value);
+  const box = $('stats-dd-options');
+  box.innerHTML = '';
+  let shown = 0;
+  opts.forEach(([key, def]) => {
+    if (q && !def.label.toLowerCase().includes(q)) return;
+    shown++;
+    const row = document.createElement('label');
+    row.className = 'dd-opt';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = statsSelected.has(key);
+    cb.onchange = () => {
+      if (cb.checked) statsSelected.add(key); else statsSelected.delete(key);
+      updateStatLabel();
+    };
+    const span = document.createElement('span');
+    span.textContent = def.label;
+    row.append(cb, span);
+    box.appendChild(row);
+  });
+  if (!shown) {
+    const empty = document.createElement('div');
+    empty.className = 'dd-empty';
+    empty.textContent = opts.length ? 'No match' : 'Pick a source first';
+    box.appendChild(empty);
+  }
+}
+
+function openStatDd(open) {
+  const panel = $('stats-dd-panel');
+  const want = open === undefined ? panel.classList.contains('hidden') : open;
+  panel.classList.toggle('hidden', !want);
+  $('stats-dd-toggle').setAttribute('aria-expanded', want ? 'true' : 'false');
+  if (want) { $('stats-dd-search').value = ''; renderStatOptions(); $('stats-dd-search').focus(); }
+}
+$('stats-dd-toggle').onclick = () => openStatDd();
+$('stats-dd-search').addEventListener('input', renderStatOptions);
+document.addEventListener('click', (e) => {
+  if (!$('stats-dd').contains(e.target)) openStatDd(false);
+});
 $('f-stats-key-show').onchange = () => {
   $('f-stats-key').type = $('f-stats-key-show').checked ? 'text' : 'password';
 };
@@ -96,9 +163,7 @@ function gather() {
       source: statsSource,
       host: $('f-stats-host').value.trim(),
       show_progress: $('f-stats-progress').checked,
-      show_eta: $('f-stats-eta').checked,
-      show_bed: $('f-stats-bed').checked,
-      show_chamber: $('f-stats-chamber').checked,
+      fields: selectedStatFields(),
     };
     if (statsSource === 'bambu') stats.access_code = cred;
     else stats.api_key = cred;
@@ -142,8 +207,8 @@ function resetForm() {
   $('f-name').value = ''; $('f-url').value = ''; $('f-ip').value = '';
   $('f-code').value = ''; $('f-source').value = ''; $('f-prusa-ip').value = '';
   $('f-stats-source').value = 'none'; $('f-stats-host').value = ''; $('f-stats-key').value = '';
-  $('f-stats-progress').checked = false; $('f-stats-eta').checked = false;
-  $('f-stats-bed').checked = false; $('f-stats-chamber').checked = false;
+  $('f-stats-progress').checked = false;
+  statsSelected.clear(); updateStatLabel();
   $('f-stats-key-show').checked = false; $('f-stats-key').type = 'password';
   $('f-remote-quality').value = 'full'; $('f-show-badge').checked = true;
   $('f-type').value = 'ip';
@@ -170,9 +235,9 @@ function editCam(c) {
   $('f-stats-host').value = sc.host || '';
   $('f-stats-key').value = sc.api_key || sc.access_code || '';
   $('f-stats-progress').checked = !!sc.show_progress;
-  $('f-stats-eta').checked = !!sc.show_eta;
-  $('f-stats-bed').checked = !!sc.show_bed;
-  $('f-stats-chamber').checked = !!sc.show_chamber;
+  statsSelected.clear();
+  STAT_DEFS.fields(sc).forEach((k) => statsSelected.add(k));
+  // showStatsFields() below prunes to the source and refreshes the picker label
   $('f-stats-key-show').checked = false; $('f-stats-key').type = 'password';
   showStatsFields();
   $('form-title').textContent = 'Edit camera';

@@ -17,7 +17,8 @@ const feed = $('feed'), meta = $('meta'), empty = $('empty'), idxEl = $('index')
 
 // print-stats overlay state
 const RING_CIRC = 2 * Math.PI * 19;   // matches r="19" in index.html
-let statsTimer = null, etaTimer = null, etaLeft = null;
+let statsTimer = null, statTick = null;         // 5s poll + 1s live-value tick
+let statCam = null, statReading = null, statAt = 0;   // last fetched reading + when
 
 // active video players (MSE H264 with MJPEG fallback — see player.js)
 let feedPlayer = null;                          // single-view player
@@ -27,7 +28,8 @@ const gridPlayers = {};                         // cam.id -> grid-cell player
 let advanceTimer = null;                       // auto-advance interval
 let gridActive = false;
 let gridStatsTimer = null, gridTickTimer = null;
-const gridEta = {};                            // cam.id -> seconds remaining
+const gridReading = {};                         // cam.id -> last stats reading
+const gridAt = {};                              // cam.id -> when it was fetched (ms)
 
 async function boot() {
   try { cfg = await (await fetch('/api/config')).json(); } catch (_) {}
@@ -126,43 +128,43 @@ function show(i, force = false) {
 // ---- print-stats overlay ----------------------------------------------------
 function clearStats() {
   if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
-  if (etaTimer) { clearInterval(etaTimer); etaTimer = null; }
-  etaLeft = null;
+  if (statTick) { clearInterval(statTick); statTick = null; }
+  statCam = null; statReading = null;
   $('stats').classList.add('hidden');
-}
-
-function fmtEta(s) {
-  s = Math.max(0, Math.floor(s));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
-  return `${m}m ${String(sec).padStart(2, '0')}s`;
 }
 
 function startStats(cam) {
   clearStats();
   const sc = cam.stats || {};
-  if (!sc.source || sc.source === 'none' || !(sc.show_progress || sc.show_eta || sc.show_bed || sc.show_chamber)) return;
+  const fields = STAT_DEFS.fields(sc);
+  if (!sc.source || sc.source === 'none' || !(sc.show_progress || fields.length)) return;
+  statCam = cam;
   pollStats(cam);
   statsTimer = setInterval(() => pollStats(cam), 5000);
-  etaTimer = setInterval(() => {
-    if (etaLeft != null && etaLeft > 0) {
-      etaLeft -= 1;
-      if (sc.show_eta) $('eta-time').textContent = fmtEta(etaLeft);
-    }
-  }, 1000);
+  statTick = setInterval(renderStats, 1000);   // keep time-left/elapsed live between polls
 }
 
 async function pollStats(cam) {
-  const sc = cam.stats || {};
   let r = {};
   try {
     r = await (await fetch(`/api/cameras/${cam.id}/stats?_=${Date.now()}`, { cache: 'no-store' })).json();
   } catch (_) { r = {}; }
+  statReading = r; statAt = Date.now();
+  renderStats();
+}
 
+// Render the single-view overlay from the last reading. Called on each poll and
+// once a second (so time-left / elapsed tick without re-fetching).
+function renderStats() {
+  const cam = statCam;
+  if (!cam) return;
+  const sc = cam.stats || {};
+  const r = statReading || {};
   const ok = !r.error;
   const printing = ok && r.progress != null;
+  const age = Math.round(Math.max(0, (Date.now() - statAt) / 1000));
 
-  // progress ring + time-left only make sense during an active print
+  // progress ring — only during an active print
   const showRing = sc.show_progress && printing;
   if (showRing) {
     const pct = Math.max(0, Math.min(100, Number(r.progress) || 0));
@@ -172,24 +174,25 @@ async function pollStats(cam) {
   }
   $('ring').classList.toggle('hidden', !showRing);
 
-  etaLeft = (printing && r.time_left != null) ? Number(r.time_left) : null;
-  const showEta = sc.show_eta && etaLeft != null;
-  if (showEta) $('eta-time').textContent = fmtEta(etaLeft);
-  $('eta').classList.toggle('hidden', !showEta);
-
-  // bed + chamber temp show whenever the printer is reachable — print running or not
-  const bed = (ok && r.bed_temp != null) ? Number(r.bed_temp) : null;
-  const showBed = sc.show_bed && bed != null;
-  if (showBed) $('bed-temp').textContent = `${Math.round(bed)}°C`;
-  $('bed').classList.toggle('hidden', !showBed);
-
-  const chamber = (ok && r.chamber_temp != null) ? Number(r.chamber_temp) : null;
-  const showChamber = sc.show_chamber && chamber != null;
-  if (showChamber) $('chamber-temp').textContent = `${Math.round(chamber)}°C`;
-  $('chamber').classList.toggle('hidden', !showChamber);
-
-  $('stats-text').classList.toggle('hidden', !(showEta || showBed || showChamber));
-  $('stats').classList.toggle('hidden', !(showRing || showEta || showBed || showChamber));
+  // selected stat chips, in the configured order
+  let html = '';
+  if (ok) {
+    for (const key of STAT_DEFS.fields(sc)) {
+      const def = STAT_DEFS.DEFS[key];
+      let v = r[key];
+      if (!def || v == null) continue;
+      if (def.live) {
+        if (!printing) continue;                          // print-only value, idle
+        if (def.tick) v = Math.max(0, Number(v) + def.tick * age);
+      }
+      html += `<div class="stat"><span class="stat-val">${escapeHtml(def.fmt(v))}</span>`
+            + `<span class="stat-tag">${escapeHtml(def.tag)}</span></div>`;
+    }
+  }
+  const box = $('stats-text');
+  box.innerHTML = html;
+  box.classList.toggle('hidden', html === '');
+  $('stats').classList.toggle('hidden', !(showRing || html !== ''));
 }
 
 // ---- auto-advance -----------------------------------------------------------
@@ -286,9 +289,7 @@ function renderGrid() {
       </div>
       <div class="grid-tag">${escapeHtml(c.name)}</div>
       <div class="grid-badge hidden"></div>
-      <div class="grid-eta hidden"></div>
-      <div class="grid-chamber hidden"></div>
-      <div class="grid-bed hidden"></div>
+      <div class="grid-stats"></div>
       <div class="grid-bar hidden"><span></span></div>`;
     g.appendChild(cell);
     const badge = cell.querySelector('.grid-badge');
@@ -317,14 +318,11 @@ function startGridStats() {
   stopGridStats();
   pollGridStats();
   gridStatsTimer = setInterval(pollGridStats, 5000);
+  // Re-render each cell every second so time-left / elapsed stay live.
   gridTickTimer = setInterval(() => {
     document.querySelectorAll('#grid .grid-cell').forEach(cell => {
-      const id = cell.dataset.id;
-      if (gridEta[id] != null && gridEta[id] > 0) {
-        gridEta[id] -= 1;
-        const el = cell.querySelector('.grid-eta');
-        if (!el.classList.contains('hidden')) el.textContent = `${fmtEta(gridEta[id])} left`;
-      }
+      const c = cameras.find(x => x.id === cell.dataset.id);
+      if (c) renderGridCell(cell, c);
     });
   }, 1000);
 }
@@ -338,42 +336,43 @@ async function pollGridStats() {
   await Promise.all(cameras.map(async c => {
     const cell = document.querySelector(`#grid .grid-cell[data-id="${CSS.escape(c.id)}"]`);
     if (!cell) return;
-    const sc = c.stats || {};
     let r = {};
     try {
       r = await (await fetch(`/api/cameras/${c.id}/stats?_=${Date.now()}`, { cache: 'no-store' })).json();
     } catch (_) { r = {}; }
-    const printing = !r.error && r.progress != null;
-    const configured = sc.source && sc.source !== 'none';
-
-    const bar = cell.querySelector('.grid-bar');
-    const showBar = printing && configured && sc.show_progress;
-    if (showBar) {
-      const pct = Math.max(0, Math.min(100, Number(r.progress) || 0));
-      bar.querySelector('span').style.width = `${pct}%`;
-    }
-    bar.classList.toggle('hidden', !showBar);
-
-    const eta = cell.querySelector('.grid-eta');
-    const tl = (printing && r.time_left != null) ? Number(r.time_left) : null;
-    const showEta = tl != null && configured && sc.show_eta;
-    gridEta[c.id] = showEta ? tl : null;
-    if (showEta) eta.textContent = `${fmtEta(tl)} left`;
-    eta.classList.toggle('hidden', !showEta);
-
-    // bed temp shows whenever the printer is reachable (print running or not)
-    const bedEl = cell.querySelector('.grid-bed');
-    const bed = (!r.error && r.bed_temp != null) ? Number(r.bed_temp) : null;
-    const showBed = bed != null && configured && sc.show_bed;
-    if (showBed) bedEl.textContent = `${Math.round(bed)}°C bed`;
-    bedEl.classList.toggle('hidden', !showBed);
-
-    const chamberEl = cell.querySelector('.grid-chamber');
-    const chamber = (!r.error && r.chamber_temp != null) ? Number(r.chamber_temp) : null;
-    const showChamber = chamber != null && configured && sc.show_chamber;
-    if (showChamber) chamberEl.textContent = `${Math.round(chamber)}°C chamber`;
-    chamberEl.classList.toggle('hidden', !showChamber);
+    gridReading[c.id] = r; gridAt[c.id] = Date.now();
+    renderGridCell(cell, c);
   }));
+}
+
+// Render one grid cell's progress bar + stat chips from its last reading.
+function renderGridCell(cell, c) {
+  const sc = c.stats || {};
+  const r = gridReading[c.id] || {};
+  const ok = !r.error;
+  const printing = ok && r.progress != null;
+  const configured = sc.source && sc.source !== 'none';
+  const age = Math.round(Math.max(0, (Date.now() - (gridAt[c.id] || 0)) / 1000));
+
+  const bar = cell.querySelector('.grid-bar');
+  const showBar = printing && configured && sc.show_progress;
+  if (showBar) bar.querySelector('span').style.width = `${Math.max(0, Math.min(100, Number(r.progress) || 0))}%`;
+  bar.classList.toggle('hidden', !showBar);
+
+  let html = '';
+  if (configured && ok) {
+    for (const key of STAT_DEFS.fields(sc)) {
+      const def = STAT_DEFS.DEFS[key];
+      let v = r[key];
+      if (!def || v == null) continue;
+      if (def.live) {
+        if (!printing) continue;
+        if (def.tick) v = Math.max(0, Number(v) + def.tick * age);
+      }
+      html += `<div class="grid-chip">${escapeHtml(def.fmt(v))} <span>${escapeHtml(def.tag)}</span></div>`;
+    }
+  }
+  cell.querySelector('.grid-stats').innerHTML = html;
 }
 
 function escapeHtml(s) {

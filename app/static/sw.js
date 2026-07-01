@@ -1,7 +1,7 @@
 /* PiScope service worker — caches the app shell for instant load + offline,
  * while never touching live data (the MJPEG stream and JSON APIs).
  * Bump CACHE when shell assets change to force a refresh. */
-const CACHE = 'piscope-shell-v28';
+const CACHE = 'piscope-shell-v29';
 const SHELL = [
   '/',
   '/admin',
@@ -9,6 +9,7 @@ const SHELL = [
   '/static/app.js',
   '/static/player.js',
   '/static/admin.js',
+  '/static/stats-catalog.js',
   '/manifest.webmanifest',
   '/static/icons/icon-192.png',
   '/static/icons/icon-512.png',
