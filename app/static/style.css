@@ -15,6 +15,7 @@
   --accent-soft: rgba(53,150,219,.12);
   --live:      #5cb85c;
   --offline:   #e35b5b;
+  --standby:   #e0a63c;  /* connecting / catching up */
   --ui: 'PT Sans', 'Open Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -95,6 +96,8 @@ html, body {
 }
 .rec.off { color: var(--offline); }
 .rec.off .dot { background: var(--offline); animation: none; }
+.rec.wait { color: var(--standby); }
+.rec.wait .dot { background: var(--standby); }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
 
 .feed-name {

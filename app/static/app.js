@@ -111,13 +111,13 @@ function show(i, force = false) {
   setNoSignal(false);
   setSpinner(true);
   feedPlayer = createFeed($('feed-video'), feed, cam, {
-    onWait: () => { setSpinner(true); setNoSignal(false); },
-    onLive: () => { setSpinner(false); setRec(true); setNoSignal(false); },
-    onError: () => { setSpinner(false); setRec(false); setNoSignal(true); },
+    onWait: () => { setSpinner(true); setRec('wait'); setNoSignal(false); },
+    onLive: () => { setSpinner(false); setRec('live'); setNoSignal(false); },
+    onError: () => { setSpinner(false); setRec('off'); setNoSignal(true); },
     webrtc: cfg.webrtc_enabled,
     onMode: (m) => setBadge(cam.show_badge === false ? null : m),
   });
-  setRec(true);
+  setRec('wait');
   renderDots();
   checkStatus();
   startStats(cam);
@@ -380,10 +380,15 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 }
 
-function setRec(online) {
+// Tri-state feed indicator, kept in lockstep with the spinner / NO SIGNAL
+// screen: 'live' (green), 'wait' (amber, connecting/catching up — matches the
+// spinner) or 'off' (red, NO SIGNAL). Never defaults to LIVE while connecting.
+function setRec(state) {
   const rec = $('rec');
-  rec.classList.toggle('off', !online);
-  $('rec-label').textContent = online ? 'LIVE' : 'NO SIGNAL';
+  rec.classList.toggle('off', state === 'off');
+  rec.classList.toggle('wait', state === 'wait');
+  $('rec-label').textContent =
+    state === 'live' ? 'LIVE' : state === 'off' ? 'NO SIGNAL' : 'CONNECTING';
 }
 
 // Encode/transport badge under the dots (WEBRTC / H264 / MJPEG). Hidden when the
@@ -419,14 +424,18 @@ function renderDots() {
   });
 }
 
+// Counts how many cameras answer a snapshot probe, for the "online" console
+// stat. It must NOT drive the current feed's LIVE/NO SIGNAL indicator: that is
+// owned by the player (onLive/onError) so the dot always matches the NO SIGNAL
+// screen. The snapshot endpoint can disagree with the live pipeline (e.g. Bambu
+// hands back a frame while WebRTC/MSE isn't flowing), which desynced the dot.
 async function checkStatus() {
   let online = 0;
-  await Promise.all(cameras.map(async (c, i) => {
+  await Promise.all(cameras.map(async (c) => {
     try {
       const r = await fetch(`/proxy/frame.jpeg?src=${encodeURIComponent(c.id)}&_=${Date.now()}`, { cache: 'no-store' });
-      if (r.ok) { online++; if (i === current) setRec(true); }
-      else if (i === current) setRec(false);
-    } catch (_) { if (i === current) setRec(false); }
+      if (r.ok) online++;
+    } catch (_) {}
   }));
   $('t-online').textContent = online;
 }
