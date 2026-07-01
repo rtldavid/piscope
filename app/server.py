@@ -321,6 +321,7 @@ def fetch_prusa(cam, sc):
                 "time_left": job.get("time_remaining"),
                 "state": printer.get("state"),
                 "bed_temp": printer.get("temp_bed"),
+                "chamber_temp": printer.get("temp_chamber"),
             }
     return {"error": True}
 
@@ -386,6 +387,8 @@ def _bambu_ensure(cam_id, host, code):
                     r["state"] = p["gcode_state"]
                 if "bed_temper" in p:
                     r["bed_temp"] = p["bed_temper"]
+                if "chamber_temper" in p:
+                    r["chamber_temp"] = p["chamber_temper"]
 
         client = mqtt.Client()
         client.username_pw_set("bblp", code)
@@ -428,6 +431,7 @@ def fetch_bambu(cam, sc):
         "time_left": reading.get("time_left") if printing else None,
         "state": reading.get("state"),
         "bed_temp": reading.get("bed_temp"),
+        "chamber_temp": reading.get("chamber_temp"),
     }
 
 
@@ -440,7 +444,8 @@ def fetch_klipper(cam, sc):
         host = f"{host}:7125"          # Moonraker's default port
     key = (sc.get("api_key") or "").strip()
     headers = {"X-Api-Key": key} if key else {}
-    url = f"http://{host}/printer/objects/query?print_stats&display_status&virtual_sdcard&heater_bed"
+    url = (f"http://{host}/printer/objects/query?print_stats&display_status"
+           f"&virtual_sdcard&heater_bed&temperature_sensor%20chamber")
     try:
         r = requests.get(url, headers=headers, timeout=4)
     except requests.RequestException:
@@ -455,14 +460,17 @@ def fetch_klipper(cam, sc):
     state = ps.get("state")            # printing | paused | complete | standby | error
     bed = (status.get("heater_bed") or {}).get("temperature")
     bed_temp = round(bed, 1) if bed is not None else None
+    chamber = (status.get("temperature_sensor chamber") or {}).get("temperature")
+    chamber_temp = round(chamber, 1) if chamber is not None else None
     active = state in ("printing", "paused")
     if not (active and progress is not None):
-        return {"progress": None, "time_left": None, "state": state, "bed_temp": bed_temp}
+        return {"progress": None, "time_left": None, "state": state,
+                "bed_temp": bed_temp, "chamber_temp": chamber_temp}
     # Moonraker has no native ETA; estimate from elapsed time and file progress.
     pd = ps.get("print_duration") or 0
     time_left = int(pd * (1 - progress) / progress) if progress > 0.01 else None
     return {"progress": round(progress * 100, 1), "time_left": time_left,
-            "state": state, "bed_temp": bed_temp}
+            "state": state, "bed_temp": bed_temp, "chamber_temp": chamber_temp}
 
 
 STATS_PROVIDERS = {"prusa": fetch_prusa, "bambu": fetch_bambu, "klipper": fetch_klipper}

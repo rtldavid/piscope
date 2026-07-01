@@ -98,6 +98,7 @@ function gather() {
       show_progress: $('f-stats-progress').checked,
       show_eta: $('f-stats-eta').checked,
       show_bed: $('f-stats-bed').checked,
+      show_chamber: $('f-stats-chamber').checked,
     };
     if (statsSource === 'bambu') stats.access_code = cred;
     else stats.api_key = cred;
@@ -141,7 +142,8 @@ function resetForm() {
   $('f-name').value = ''; $('f-url').value = ''; $('f-ip').value = '';
   $('f-code').value = ''; $('f-source').value = ''; $('f-prusa-ip').value = '';
   $('f-stats-source').value = 'none'; $('f-stats-host').value = ''; $('f-stats-key').value = '';
-  $('f-stats-progress').checked = false; $('f-stats-eta').checked = false; $('f-stats-bed').checked = false;
+  $('f-stats-progress').checked = false; $('f-stats-eta').checked = false;
+  $('f-stats-bed').checked = false; $('f-stats-chamber').checked = false;
   $('f-stats-key-show').checked = false; $('f-stats-key').type = 'password';
   $('f-remote-quality').value = 'full'; $('f-show-badge').checked = true;
   $('f-type').value = 'ip';
@@ -170,6 +172,7 @@ function editCam(c) {
   $('f-stats-progress').checked = !!sc.show_progress;
   $('f-stats-eta').checked = !!sc.show_eta;
   $('f-stats-bed').checked = !!sc.show_bed;
+  $('f-stats-chamber').checked = !!sc.show_chamber;
   $('f-stats-key-show').checked = false; $('f-stats-key').type = 'password';
   showStatsFields();
   $('form-title').textContent = 'Edit camera';

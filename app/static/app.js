@@ -139,7 +139,7 @@ function fmtEta(s) {
 function startStats(cam) {
   clearStats();
   const sc = cam.stats || {};
-  if (!sc.source || sc.source === 'none' || !(sc.show_progress || sc.show_eta || sc.show_bed)) return;
+  if (!sc.source || sc.source === 'none' || !(sc.show_progress || sc.show_eta || sc.show_bed || sc.show_chamber)) return;
   pollStats(cam);
   statsTimer = setInterval(() => pollStats(cam), 5000);
   etaTimer = setInterval(() => {
@@ -175,14 +175,19 @@ async function pollStats(cam) {
   if (showEta) $('eta-time').textContent = fmtEta(etaLeft);
   $('eta').classList.toggle('hidden', !showEta);
 
-  // bed temp shows whenever the printer is reachable — print running or not
+  // bed + chamber temp show whenever the printer is reachable — print running or not
   const bed = (ok && r.bed_temp != null) ? Number(r.bed_temp) : null;
   const showBed = sc.show_bed && bed != null;
   if (showBed) $('bed-temp').textContent = `${Math.round(bed)}°C`;
   $('bed').classList.toggle('hidden', !showBed);
 
-  $('stats-text').classList.toggle('hidden', !(showEta || showBed));
-  $('stats').classList.toggle('hidden', !(showRing || showEta || showBed));
+  const chamber = (ok && r.chamber_temp != null) ? Number(r.chamber_temp) : null;
+  const showChamber = sc.show_chamber && chamber != null;
+  if (showChamber) $('chamber-temp').textContent = `${Math.round(chamber)}°C`;
+  $('chamber').classList.toggle('hidden', !showChamber);
+
+  $('stats-text').classList.toggle('hidden', !(showEta || showBed || showChamber));
+  $('stats').classList.toggle('hidden', !(showRing || showEta || showBed || showChamber));
 }
 
 // ---- auto-advance -----------------------------------------------------------
@@ -264,6 +269,7 @@ function renderGrid() {
       <div class="grid-tag">${escapeHtml(c.name)}</div>
       <div class="grid-badge hidden"></div>
       <div class="grid-eta hidden"></div>
+      <div class="grid-chamber hidden"></div>
       <div class="grid-bed hidden"></div>
       <div class="grid-bar hidden"><span></span></div>`;
     g.appendChild(cell);
@@ -341,6 +347,12 @@ async function pollGridStats() {
     const showBed = bed != null && configured && sc.show_bed;
     if (showBed) bedEl.textContent = `${Math.round(bed)}°C bed`;
     bedEl.classList.toggle('hidden', !showBed);
+
+    const chamberEl = cell.querySelector('.grid-chamber');
+    const chamber = (!r.error && r.chamber_temp != null) ? Number(r.chamber_temp) : null;
+    const showChamber = chamber != null && configured && sc.show_chamber;
+    if (showChamber) chamberEl.textContent = `${Math.round(chamber)}°C chamber`;
+    chamberEl.classList.toggle('hidden', !showChamber);
   }));
 }
 
