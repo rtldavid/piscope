@@ -14,6 +14,12 @@ const H264_TYPES = new Set(['bambu_x1', 'bambu_p1', 'prusa_buddy', 'rtsp', 'cust
 const $ = (id) => document.getElementById(id);
 let cameras = [];
 
+const DEFAULT_CODE_PH = '8-digit code from the printer screen';
+// Credentials never come back from the server (only *_set flags), so track
+// whether one is saved for the camera being edited — a blank field then means
+// "keep the stored one" instead of "missing".
+let editingSecrets = { code: false, key: false };
+
 // --------------------------------------------------------------------------- //
 // Tabs
 // --------------------------------------------------------------------------- //
@@ -29,7 +35,7 @@ function switchTab(name) {
 
 function initialTab() {
   const h = location.hash.replace('#', '');
-  if (['feeds', 'display', 'remote'].includes(h)) return h;
+  if (['feeds', 'display', 'remote', 'security'].includes(h)) return h;
   if (location.pathname === '/display') return 'display';
   if (location.pathname === '/remote') return 'remote';
   return 'feeds';
@@ -178,10 +184,10 @@ function gather() {
 function validate(c) {
   if (!c.name) return 'Give the camera a name.';
   if ((c.type === 'ip' || c.type === 'rtsp') && !c.fields.url) return 'Enter a stream URL.';
-  if ((c.type === 'bambu_x1' || c.type === 'bambu_p1') && (!c.fields.ip || !c.fields.access_code)) return 'Enter the printer IP and access code.';
+  if ((c.type === 'bambu_x1' || c.type === 'bambu_p1') && (!c.fields.ip || (!c.fields.access_code && !editingSecrets.code))) return 'Enter the printer IP and access code.';
   if (c.type === 'prusa_buddy' && !c.fields.ip) return 'Enter the Buddy Cam IP.';
   if (c.type === 'custom' && !c.fields.source) return 'Enter a go2rtc source string.';
-  if (c.stats && c.stats.source === 'prusa' && !c.stats.api_key) return 'Enter the PrusaLink API key, or set print stats to None.';
+  if (c.stats && c.stats.source === 'prusa' && !c.stats.api_key && !editingSecrets.key) return 'Enter the PrusaLink API key, or set print stats to None.';
   if (c.stats && c.stats.source === 'bambu' && !c.stats.access_code && !(c.fields && c.fields.access_code)) return 'Enter the Bambu access code, or use a Bambu camera preset that already has it.';
   if (c.stats && c.stats.source === 'klipper' && !c.stats.host && !(c.fields && c.fields.ip)) return 'Enter the Moonraker host (IP).';
   return null;
@@ -203,6 +209,8 @@ $('save').onclick = async () => {
 $('cancel').onclick = resetForm;
 
 function resetForm() {
+  editingSecrets = { code: false, key: false };
+  $('f-code').placeholder = DEFAULT_CODE_PH;
   $('edit-id').value = '';
   $('f-name').value = ''; $('f-url').value = ''; $('f-ip').value = '';
   $('f-code').value = ''; $('f-source').value = ''; $('f-prusa-ip').value = '';
@@ -225,21 +233,27 @@ function editCam(c) {
   $('f-type').value = c.type;
   showGroups();
   if (c.fields.url) $('f-url').value = c.fields.url;
+  if ((c.fields.url || '').includes('•')) {
+    $('hint-url').textContent = 'Password hidden — to change this URL, retype it in full (password included). Everything else saves fine as-is.';
+  }
   if (c.fields.ip) { $('f-ip').value = c.fields.ip; $('f-prusa-ip').value = c.fields.ip; }
-  if (c.fields.access_code) $('f-code').value = c.fields.access_code;
   if (c.fields.source) $('f-source').value = c.fields.source;
+  const sc = c.stats || {};
+  editingSecrets = { code: !!c.fields.access_code_set, key: !!(sc.api_key_set || sc.access_code_set) };
+  $('f-code').value = '';
+  $('f-code').placeholder = editingSecrets.code ? 'saved — leave blank to keep' : DEFAULT_CODE_PH;
   $('f-remote-quality').value = c.remote_quality === 'low' ? 'low' : 'full';
   $('f-show-badge').checked = c.show_badge !== false;
-  const sc = c.stats || {};
   $('f-stats-source').value = sc.source || 'none';
   $('f-stats-host').value = sc.host || '';
-  $('f-stats-key').value = sc.api_key || sc.access_code || '';
+  $('f-stats-key').value = '';
   $('f-stats-progress').checked = !!sc.show_progress;
   statsSelected.clear();
   STAT_DEFS.fields(sc).forEach((k) => statsSelected.add(k));
   // showStatsFields() below prunes to the source and refreshes the picker label
   $('f-stats-key-show').checked = false; $('f-stats-key').type = 'password';
   showStatsFields();
+  if (editingSecrets.key) $('f-stats-key').placeholder = 'saved — leave blank to keep';
   $('form-title').textContent = 'Edit camera';
   $('save').textContent = 'Update camera';
   $('cancel').classList.remove('hidden');
@@ -274,7 +288,9 @@ async function move(i, dir) {
 }
 
 async function load() {
-  cameras = await (await fetch('/api/cameras')).json();
+  const r = await fetch('/api/cameras');
+  if (r.status === 401) return showAuth('login');   // session expired
+  cameras = await r.json();
   render();
   checkStatus();
 }
@@ -420,15 +436,115 @@ $('r-open').onclick = () => { const u = $('r-url').value.trim(); if (u) window.o
 document.querySelectorAll('.copy').forEach((b) => { b.onclick = () => copyFrom(b.dataset.copy, b); });
 
 // --------------------------------------------------------------------------- //
+// Security tab + login / first-run overlays
+// --------------------------------------------------------------------------- //
+async function fetchAuthStatus() {
+  try { return await (await fetch('/api/auth/status', { cache: 'no-store' })).json(); }
+  catch (_) { return { enabled: false, authed: true, prompted: true }; }
+}
+
+function renderSecurity(st) {
+  $('sec-state').innerHTML = st.enabled
+    ? 'Password protection is <b>on</b> — every device must unlock the console.'
+    : 'Password protection is <b>off</b> — anyone on your network can view feeds and change settings.';
+  $('sec-cur-wrap').classList.toggle('hidden', !st.enabled);
+  $('sec-off').classList.toggle('hidden', !st.enabled);
+  $('sec-save').textContent = st.enabled ? 'Change password' : 'Enable password';
+}
+
+$('sec-save').onclick = async () => {
+  const pw = $('sec-pw').value;
+  if (pw.length < 4) return alert('Use at least 4 characters.');
+  if (pw !== $('sec-pw2').value) return alert("The passwords don't match.");
+  const r = await fetch('/api/auth/config', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: true, password: pw, current_password: $('sec-cur').value }),
+  });
+  if (!r.ok) return alert('Save failed — check the current password.');
+  $('sec-pw').value = $('sec-pw2').value = $('sec-cur').value = '';
+  renderSecurity(await fetchAuthStatus());
+  flashBtn($('sec-save'), 'Saved ✓', 'Change password');
+};
+
+$('sec-off').onclick = async () => {
+  if (!confirm('Turn the password off? Anyone on your network will have full access again.')) return;
+  const r = await fetch('/api/auth/config', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: false, current_password: $('sec-cur').value }),
+  });
+  if (!r.ok) return alert('Failed — enter the current password above first.');
+  $('sec-pw').value = $('sec-pw2').value = $('sec-cur').value = '';
+  renderSecurity(await fetchAuthStatus());
+};
+
+function showAuth(which) {
+  $('auth-layer').classList.remove('hidden');
+  $('auth-login').classList.toggle('hidden', which !== 'login');
+  $('auth-setup').classList.toggle('hidden', which !== 'setup');
+  (which === 'login' ? $('auth-pw') : $('setup-pw')).focus();
+}
+
+async function doLogin() {
+  const r = await fetch('/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: $('auth-pw').value }),
+  }).catch(() => null);
+  if (r && r.ok) location.reload();
+  else $('auth-err').classList.remove('hidden');
+}
+
+function setupErr(msg) {
+  const e = $('setup-err');
+  e.textContent = msg;
+  e.classList.remove('hidden');
+}
+
+async function doSetup(enable) {
+  if (enable) {
+    const pw = $('setup-pw').value;
+    if (pw.length < 4) return setupErr('Use at least 4 characters.');
+    if (pw !== $('setup-pw2').value) return setupErr("The passwords don't match.");
+    const r = await fetch('/api/auth/config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: true, password: pw }),
+    }).catch(() => null);
+    if (!(r && r.ok)) return setupErr('Could not save — try again.');
+    location.reload();
+    return;
+  }
+  try { await fetch('/api/auth/skip', { method: 'POST' }); } catch (_) {}
+  $('auth-layer').classList.add('hidden');
+  startAdmin();
+}
+
+$('auth-go').onclick = doLogin;
+$('auth-pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
+$('setup-go').onclick = () => doSetup(true);
+$('setup-skip').onclick = () => doSetup(false);
+$('setup-pw2').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSetup(true); });
+
+// --------------------------------------------------------------------------- //
 // Boot
 // --------------------------------------------------------------------------- //
+function startAdmin() {
+  load();
+  loadDisplay();
+  loadRemote();
+  setInterval(checkStatus, 6000);
+}
+
+async function authBoot() {
+  const st = await fetchAuthStatus();
+  renderSecurity(st);
+  if (st.enabled && !st.authed) return showAuth('login');
+  if (!st.prompted) return showAuth('setup');
+  startAdmin();
+}
+
 switchTab(initialTab());
 showGroups();
 showStatsFields();
-load();
-loadDisplay();
-loadRemote();
-setInterval(checkStatus, 6000);
+authBoot();
 
 // PWA: register the root-scoped service worker.
 if ('serviceWorker' in navigator) {

@@ -23,6 +23,7 @@
           <button class="tab on" data-tab="feeds">Feeds</button>
           <button class="tab" data-tab="display">🖥 Display</button>
           <button class="tab" data-tab="remote">📱 Remote Access</button>
+          <button class="tab" data-tab="security">🔒 Security</button>
         </nav>
       </div>
 
@@ -253,8 +254,72 @@
             <b>Install app</b> (Android Chrome). PiScope opens full-screen like a native app.</p>
         </div>
       </section>
+
+      <!-- =========================== SECURITY =========================== -->
+      <section class="tab-panel hidden" id="panel-security">
+        <h1 style="margin-top:14px">SECURITY</h1>
+        <p class="sub">Password-protect the console — the viewer, this Manage page, every
+          stream, and the API.</p>
+
+        <div class="card">
+          <h3>Console password</h3>
+          <p class="hint" id="sec-state">…</p>
+          <div id="sec-cur-wrap" class="hidden">
+            <label>Current password <span class="opt">(only needed if this device isn't unlocked)</span></label>
+            <input id="sec-cur" type="password" autocomplete="current-password">
+          </div>
+          <label>New password</label>
+          <input id="sec-pw" type="password" autocomplete="new-password" placeholder="At least 4 characters">
+          <label>Repeat it</label>
+          <input id="sec-pw2" type="password" autocomplete="new-password">
+          <div class="row">
+            <button class="primary" id="sec-save">Enable password</button>
+            <button class="danger hidden" id="sec-off">Turn password off</button>
+          </div>
+          <p class="hint">One password for the whole console, shared by every device. It's stored on
+            the Pi as a salted <b>scrypt hash</b> (never cleartext); unlocking sets a signed 30-day
+            session cookie, and changing or disabling the password signs every device out.
+            Forgot it? On the Pi: <code>sudo rm ./data/auth.json</code>, then
+            <code>sudo systemctl restart piscope</code>.</p>
+        </div>
+
+        <div class="card">
+          <h3>How credentials are stored</h3>
+          <p class="hint">Printer credentials — PrusaLink API keys, Bambu access codes, and passwords
+            inside RTSP URLs — are <b>encrypted at rest</b> on the Pi with a key created on first
+            boot, and are <b>never sent back to the browser</b>. When editing a camera, leave a
+            credential blank to keep the saved one.</p>
+        </div>
+      </section>
     </div>
   </div>
+
+  <div class="auth-layer hidden" id="auth-layer">
+    <div class="auth-card hidden" id="auth-login">
+      <div class="auth-brand">PI<span>·</span>SCOPE</div>
+      <h2>Console locked</h2>
+      <p class="auth-sub">Enter the console password to continue.</p>
+      <input type="password" id="auth-pw" placeholder="Password" autocomplete="current-password">
+      <div class="auth-err hidden" id="auth-err">Wrong password — try again.</div>
+      <div class="auth-row">
+        <button class="primary" id="auth-go">Unlock</button>
+      </div>
+    </div>
+    <div class="auth-card hidden" id="auth-setup">
+      <div class="auth-brand">PI<span>·</span>SCOPE</div>
+      <h2>Protect this console?</h2>
+      <p class="auth-sub">Without a password, anyone on your network can watch every feed and
+        change settings. Set one now, or later under <b>🔒 Security</b>.</p>
+      <input type="password" id="setup-pw" placeholder="Choose a password" autocomplete="new-password">
+      <input type="password" id="setup-pw2" placeholder="Repeat the password" autocomplete="new-password">
+      <div class="auth-err hidden" id="setup-err"></div>
+      <div class="auth-row">
+        <button class="primary" id="setup-go">Set password</button>
+        <button class="ghost" id="setup-skip">Not now</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/static/stats-catalog.js"></script>
   <script src="/static/admin.js"></script>
 </body>

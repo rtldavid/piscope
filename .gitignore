@@ -1,6 +1,14 @@
 # Runtime camera store — contains LAN access codes / credentials. Never commit.
 data/
 
+# Docs stay local-only (stripped from history on purpose) — except the
+# public-facing README.
+*.md
+!README.md
+
+# Claude Code workspace
+.claude/
+
 # Python
 __pycache__/
 *.pyc

@@ -99,6 +99,32 @@
     </main>
   </div>
 
+  <div class="auth-layer hidden" id="auth-layer">
+    <div class="auth-card hidden" id="auth-login">
+      <div class="auth-brand">PI<span>·</span>SCOPE</div>
+      <h2>Console locked</h2>
+      <p class="auth-sub">Enter the console password to continue.</p>
+      <input type="password" id="auth-pw" placeholder="Password" autocomplete="current-password">
+      <div class="auth-err hidden" id="auth-err">Wrong password — try again.</div>
+      <div class="auth-row">
+        <button class="primary" id="auth-go">Unlock</button>
+      </div>
+    </div>
+    <div class="auth-card hidden" id="auth-setup">
+      <div class="auth-brand">PI<span>·</span>SCOPE</div>
+      <h2>Protect this console?</h2>
+      <p class="auth-sub">Without a password, anyone on your network can watch every feed and
+        change settings. Set one now, or later under <b>⚙ Manage → 🔒 Security</b>.</p>
+      <input type="password" id="setup-pw" placeholder="Choose a password" autocomplete="new-password">
+      <input type="password" id="setup-pw2" placeholder="Repeat the password" autocomplete="new-password">
+      <div class="auth-err hidden" id="setup-err"></div>
+      <div class="auth-row">
+        <button class="primary" id="setup-go">Set password</button>
+        <button class="ghost" id="setup-skip">Not now</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/static/stats-catalog.js"></script>
   <script src="/static/player.js"></script>
   <script src="/static/app.js"></script>

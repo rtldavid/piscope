@@ -3,10 +3,12 @@ Description=PiScope camera feed appliance
 After=network-online.target
 Wants=network-online.target
 
+# Template: setup.sh substitutes __PISCOPE_DIR__ with the real install path
+# when copying this into /etc/systemd/system/.
 [Service]
 Type=simple
-WorkingDirectory=/home/pi/piscope
-ExecStart=/home/pi/piscope/start.sh
+WorkingDirectory=__PISCOPE_DIR__
+ExecStart=__PISCOPE_DIR__/start.sh
 ExecStop=/usr/bin/docker compose down
 Restart=on-failure
 RestartSec=10

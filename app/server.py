@@ -9,9 +9,13 @@ Responsibilities:
     ever talks to this one appliance IP — go2rtc itself stays off the LAN.
 """
 
+import base64
+import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
 import ssl
 import threading
 import time
@@ -26,6 +30,11 @@ try:
     import qrcode
 except Exception:  # pragma: no cover - QR endpoint degrades if missing
     qrcode = None
+
+try:
+    from cryptography.fernet import Fernet
+except Exception:  # pragma: no cover - secrets stay plaintext if missing
+    Fernet = None
 
 import requests
 
@@ -57,6 +66,8 @@ DATA_DIR = os.environ.get("DATA_DIR", "/data")
 STORE = os.path.join(DATA_DIR, "cameras.json")
 REMOTE_STORE = os.path.join(DATA_DIR, "remote.json")
 DISPLAY_STORE = os.path.join(DATA_DIR, "display.json")
+AUTH_STORE = os.path.join(DATA_DIR, "auth.json")
+KEY_FILE = os.path.join(DATA_DIR, ".secret_key")
 DISPLAY_DEFAULTS = {"auto_advance": False, "interval": 10, "grid": False}
 
 # Camera types whose streams arrive as H264. go2rtc's /api/stream.mjpeg can't
@@ -71,6 +82,120 @@ _lock = threading.Lock()
 
 
 # --------------------------------------------------------------------------- #
+# Secrets at rest. A random master key is generated on first boot and kept in
+# /data (0600). Credential fields in cameras.json are stored Fernet-encrypted
+# as "enc:<token>" and decrypted only at the point of use — API responses give
+# them back redacted, never in the clear.
+# --------------------------------------------------------------------------- #
+ENC_PREFIX = "enc:"
+CRED_MASK = "•••••"
+
+_master = None
+
+
+def master_key():
+    global _master
+    if _master is None:
+        try:
+            with open(KEY_FILE, "rb") as fh:
+                _master = fh.read()
+        except FileNotFoundError:
+            _master = secrets.token_bytes(32)
+            os.makedirs(DATA_DIR, exist_ok=True)
+            fd = os.open(KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(_master)
+    return _master
+
+
+def _fernet():
+    if Fernet is None:
+        return None
+    return Fernet(base64.urlsafe_b64encode(master_key()))
+
+
+def enc_secret(value):
+    """Encrypt a credential string for storage (idempotent; '' passes through)."""
+    f = _fernet()
+    if not value or not isinstance(value, str) or value.startswith(ENC_PREFIX) or f is None:
+        return value
+    return ENC_PREFIX + f.encrypt(value.encode()).decode()
+
+
+def dec_secret(value):
+    """Decrypt a stored credential; plaintext (pre-migration) passes through."""
+    if not (isinstance(value, str) and value.startswith(ENC_PREFIX)):
+        return value
+    f = _fernet()
+    if f is None:
+        return ""
+    try:
+        return f.decrypt(value[len(ENC_PREFIX):].encode()).decode()
+    except Exception:
+        return ""
+
+
+def _url_has_creds(url):
+    return bool(re.search(r"://[^/@\s]+:[^/@\s]+@", url or ""))
+
+
+def _mask_url_creds(url):
+    """rtsp://user:secret@host -> rtsp://user:•••••@host for API responses."""
+    return re.sub(r"(://[^:/@\s]+:)[^@/\s]+(@)", r"\g<1>" + CRED_MASK + r"\g<2>", url or "")
+
+
+def encrypt_cam(cam):
+    """Encrypt credential values in place before persisting."""
+    f = cam.get("fields") or {}
+    if f.get("access_code"):
+        f["access_code"] = enc_secret(f["access_code"])
+    for k in ("url", "source"):
+        if f.get(k) and _url_has_creds(dec_secret(f[k])):
+            f[k] = enc_secret(f[k])
+    sc = cam.get("stats") or {}
+    for k in ("api_key", "access_code"):
+        if sc.get(k):
+            sc[k] = enc_secret(sc[k])
+    return cam
+
+
+def redact_cam(cam):
+    """Deep-copied public view: secrets blanked (+ *_set flags), URL passwords masked."""
+    out = json.loads(json.dumps(cam))
+    f = out.get("fields") or {}
+    if f.get("access_code"):
+        f["access_code"] = ""
+        f["access_code_set"] = True
+    for k in ("url", "source"):
+        if f.get(k):
+            f[k] = _mask_url_creds(dec_secret(f[k]))
+    sc = out.get("stats") or {}
+    for k in ("api_key", "access_code"):
+        if sc.get(k):
+            sc[k] = ""
+            sc[k + "_set"] = True
+    return out
+
+
+def _merge_secret(new_map, old_map, key):
+    """An edit that leaves a credential blank keeps the stored one."""
+    if not (new_map.get(key) or "").strip() and old_map.get(key):
+        new_map[key] = old_map[key]
+
+
+def _merge_url(new_map, old_map, key):
+    """Keep the stored URL when the client sends back its masked form unchanged."""
+    new_val = (new_map.get(key) or "").strip()
+    if not new_val or CRED_MASK not in new_val:
+        return
+    if new_val == _mask_url_creds(dec_secret(old_map.get(key) or "")):
+        new_map[key] = old_map.get(key)
+    else:
+        abort(400, "the URL still contains the hidden-password placeholder — "
+                   "retype the full URL, including the password")
+
+
+# --------------------------------------------------------------------------- #
 # Persistence
 # --------------------------------------------------------------------------- #
 def load_cameras():
@@ -82,6 +207,8 @@ def load_cameras():
 
 
 def save_cameras(cams):
+    for cam in cams:
+        encrypt_cam(cam)
     os.makedirs(DATA_DIR, exist_ok=True)
     tmp = STORE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
@@ -111,11 +238,11 @@ def build_source(cam):
 
     if t == "ip":
         # Any HTTP MJPEG / snapshot / FLV URL the camera exposes.
-        return f["url"].strip()
+        return dec_secret(f["url"]).strip()
 
     if t == "rtsp":
         # Plain RTSP or RTSPS. Creds can be embedded in the URL.
-        return f["url"].strip()
+        return dec_secret(f["url"]).strip()
 
     if t == "prusa_buddy":
         # Prusa Buddy on-board camera (Core One, XL, MK4, MINI): an
@@ -128,12 +255,12 @@ def build_source(cam):
         # All Bambu models: RTSP-over-TLS on :322 via go2rtc's rtspx scheme.
         # P-series requires LAN Mode + LAN Liveview (Developer Mode on newer firmware).
         ip = f["ip"].strip()
-        code = f["access_code"].strip()
+        code = dec_secret(f["access_code"]).strip()
         return f"rtspx://bblp:{code}@{ip}:322/streaming/live/1"
 
     if t == "custom":
         # Power users: any valid go2rtc source (rtsp://, ffmpeg:, exec:, ...).
-        return f["source"].strip()
+        return dec_secret(f["source"]).strip()
 
     raise ValueError(f"unknown camera type: {t}")
 
@@ -300,7 +427,7 @@ _stats_cache = {}  # cam_id -> {progress, time_left, state, ts} | {error, ts}
 def fetch_prusa(cam, sc):
     """Read PrusaLink /api/v1/status -> progress (%), time_left (s), state."""
     host = (sc.get("host") or cam.get("fields", {}).get("ip") or "").strip()
-    key = (sc.get("api_key") or "").strip()
+    key = dec_secret(sc.get("api_key") or "").strip()
     if not host:
         return {"error": True}
     headers = {"X-Api-Key": key} if key else {}
@@ -440,7 +567,7 @@ def fetch_bambu(cam, sc):
     """Latest Bambu MQTT report -> progress (%), time_left (s), state."""
     fields = cam.get("fields", {})
     host = (sc.get("host") or fields.get("ip") or "").strip()
-    code = (sc.get("access_code") or fields.get("access_code") or "").strip()
+    code = dec_secret(sc.get("access_code") or fields.get("access_code") or "").strip()
     if not host or not code:
         return {"error": True}
     ent = _bambu_ensure(cam["id"], host, code)
@@ -464,7 +591,7 @@ def fetch_klipper(cam, sc):
         return {"error": True}
     if ":" not in host:
         host = f"{host}:7125"          # Moonraker's default port
-    key = (sc.get("api_key") or "").strip()
+    key = dec_secret(sc.get("api_key") or "").strip()
     headers = {"X-Api-Key": key} if key else {}
     url = (f"http://{host}/printer/objects/query?print_stats&display_status"
            f"&virtual_sdcard&heater_bed&temperature_sensor%20chamber")
@@ -529,6 +656,188 @@ def _stats_loop():
             _stats_cache[cam["id"]] = reading
         _bambu_cleanup(keep_bambu)
         time.sleep(STATS_POLL_INTERVAL)
+
+
+# --------------------------------------------------------------------------- #
+# Authentication (optional). A single console password, stored as a salted
+# scrypt hash in /data/auth.json — enabled from the Security tab or the
+# first-run prompt. Sessions are HMAC-signed cookies (no server state); the
+# signature includes a nonce that rotates whenever the password changes, so a
+# change or disable signs every device out.
+# --------------------------------------------------------------------------- #
+SESSION_COOKIE = "piscope_auth"
+SESSION_TTL = 30 * 24 * 3600  # 30 days
+
+_login_fails = {}  # ip -> (count, last_ts) for login backoff
+
+
+def _load_auth():
+    try:
+        with open(AUTH_STORE, "r", encoding="utf-8") as fh:
+            return json.load(fh)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def _save_auth(data):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = AUTH_STORE + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(data, fh)
+    os.replace(tmp, AUTH_STORE)
+
+
+def _hash_password(pw):
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(pw.encode(), salt=salt, n=16384, r=8, p=1, dklen=32)
+    return {"kdf": "scrypt", "salt": salt.hex(), "hash": digest.hex(),
+            "n": 16384, "r": 8, "p": 1}
+
+
+def _check_password(pw, rec):
+    try:
+        digest = hashlib.scrypt(
+            pw.encode(), salt=bytes.fromhex(rec["salt"]),
+            n=rec.get("n", 16384), r=rec.get("r", 8), p=rec.get("p", 1), dklen=32,
+        )
+        return hmac.compare_digest(digest.hex(), rec["hash"])
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def auth_enabled():
+    a = _load_auth()
+    return bool(a.get("enabled") and a.get("password"))
+
+
+def _sign_session(exp, gen):
+    key = hashlib.sha256(master_key() + b"piscope-session").digest()
+    return hmac.new(key, f"{exp}:{gen}".encode(), hashlib.sha256).hexdigest()
+
+
+def _issue_session():
+    exp = int(time.time()) + SESSION_TTL
+    gen = _load_auth().get("gen", "")
+    return f"{exp}.{_sign_session(exp, gen)}"
+
+
+def _session_ok(token):
+    try:
+        exp, sig = token.split(".", 1)
+        gen = _load_auth().get("gen", "")
+        return hmac.compare_digest(sig, _sign_session(int(exp), gen)) and int(exp) > time.time()
+    except (AttributeError, ValueError):
+        return False
+
+
+def _request_authed():
+    return _session_ok(request.cookies.get(SESSION_COOKIE, ""))
+
+
+def _set_session_cookie(resp):
+    resp.set_cookie(
+        SESSION_COOKIE, _issue_session(),
+        max_age=SESSION_TTL, httponly=True, samesite="Lax", path="/",
+    )
+
+
+# Paths that stay reachable while locked: the app shells (no data in them, and
+# the PWA needs them cacheable), static assets, and the auth API itself. All
+# data — /api/* and every /proxy/* stream — requires a session.
+AUTH_PUBLIC = {"/", "/admin", "/remote", "/display", "/sw.js", "/manifest.webmanifest"}
+
+
+@app.before_request
+def auth_gate():
+    if not auth_enabled():
+        return None
+    p = request.path
+    if p in AUTH_PUBLIC or p.startswith("/static/") or p.startswith("/api/auth/"):
+        return None
+    if _request_authed():
+        return None
+    return jsonify({"error": "auth_required"}), 401
+
+
+@app.route("/api/auth/status")
+def auth_status():
+    a = _load_auth()
+    enabled = bool(a.get("enabled") and a.get("password"))
+    return jsonify({
+        "enabled": enabled,
+        "authed": (not enabled) or _request_authed(),
+        # a set password counts as prompted even if the flag predates it
+        "prompted": bool(a.get("prompted") or a.get("password")),
+    })
+
+
+@app.route("/api/auth/login", methods=["POST"])
+def auth_login():
+    if not auth_enabled():
+        return jsonify({"ok": True})
+    ip = request.remote_addr or "?"
+    count, last = _login_fails.get(ip, (0, 0.0))
+    if time.time() - last > 900:
+        count = 0
+    if count >= 3:  # backoff after repeated failures: 2s, 4s, 8s ... capped at 15s
+        time.sleep(min(2 ** (count - 2), 15))
+    pw = (request.get_json(force=True, silent=True) or {}).get("password") or ""
+    if not _check_password(pw, _load_auth().get("password") or {}):
+        _login_fails[ip] = (count + 1, time.time())
+        return jsonify({"error": "bad_password"}), 401
+    _login_fails.pop(ip, None)
+    resp = jsonify({"ok": True})
+    _set_session_cookie(resp)
+    return resp
+
+
+@app.route("/api/auth/logout", methods=["POST"])
+def auth_logout():
+    resp = jsonify({"ok": True})
+    resp.delete_cookie(SESSION_COOKIE, path="/")
+    return resp
+
+
+@app.route("/api/auth/config", methods=["POST"])
+def auth_config():
+    """Enable/disable protection or change the password (Security tab + first run)."""
+    body = request.get_json(force=True, silent=True) or {}
+    a = _load_auth()
+    # Changing an existing setup needs a valid session or the current password.
+    if auth_enabled() and not (
+        _request_authed()
+        or _check_password(body.get("current_password") or "", a.get("password") or {})
+    ):
+        return jsonify({"error": "auth_required"}), 401
+    if body.get("enabled"):
+        pw = body.get("password") or ""
+        if pw:
+            if len(pw) < 4:
+                return jsonify({"error": "password_too_short"}), 400
+            a["password"] = _hash_password(pw)
+        if not a.get("password"):
+            return jsonify({"error": "password_required"}), 400
+        a["enabled"] = True
+    else:
+        a["enabled"] = False
+    a["gen"] = secrets.token_hex(8)  # rotates -> every existing session is signed out
+    a["prompted"] = True
+    _save_auth(a)
+    resp = jsonify({"enabled": a["enabled"]})
+    if a["enabled"]:
+        _set_session_cookie(resp)  # keep the device that set the password signed in
+    return resp
+
+
+@app.route("/api/auth/skip", methods=["POST"])
+def auth_skip():
+    """First-run prompt answered 'not now' — remember so it doesn't nag."""
+    a = _load_auth()
+    if not a.get("prompted"):
+        a["prompted"] = True
+        _save_auth(a)
+    return jsonify({"ok": True})
 
 
 # --------------------------------------------------------------------------- #
@@ -683,7 +992,7 @@ def set_display():
 # --------------------------------------------------------------------------- #
 @app.route("/api/cameras", methods=["GET"])
 def list_cameras():
-    return jsonify(load_cameras())
+    return jsonify([redact_cam(c) for c in load_cameras()])
 
 
 @app.route("/api/cameras/<cam_id>/stats", methods=["GET"])
@@ -722,7 +1031,7 @@ def add_camera():
         save_cameras(cams)
     register(cam)
     reconcile_warmers()
-    return jsonify(cam), 201
+    return jsonify(redact_cam(cam)), 201
 
 
 @app.route("/api/cameras/<cam_id>", methods=["PUT"])
@@ -734,7 +1043,13 @@ def edit_camera(cam_id):
             if cam["id"] == cam_id:
                 cam["name"] = (body.get("name") or cam["name"]).strip()
                 cam["type"] = body.get("type", cam["type"])
-                cam["fields"] = body.get("fields", cam["fields"])
+                new_fields = body.get("fields", cam["fields"])
+                if isinstance(new_fields, dict) and new_fields is not cam["fields"]:
+                    # blank credential = keep the stored one; masked URL = unchanged
+                    _merge_secret(new_fields, cam["fields"], "access_code")
+                    for k in ("url", "source"):
+                        _merge_url(new_fields, cam["fields"], k)
+                cam["fields"] = new_fields
                 if "keep_warm" in body:
                     cam["keep_warm"] = bool(body["keep_warm"])
                 if "remote_quality" in body:
@@ -744,7 +1059,11 @@ def edit_camera(cam_id):
                 if "show_badge" in body:
                     cam["show_badge"] = bool(body["show_badge"])
                 if isinstance(body.get("stats"), dict):
-                    cam["stats"] = body["stats"]
+                    new_stats = body["stats"]
+                    old_stats = cam.get("stats") or {}
+                    _merge_secret(new_stats, old_stats, "api_key")
+                    _merge_secret(new_stats, old_stats, "access_code")
+                    cam["stats"] = new_stats
                 try:
                     build_source(cam)
                 except (KeyError, ValueError) as exc:
@@ -752,7 +1071,7 @@ def edit_camera(cam_id):
                 save_cameras(cams)
                 register(cam)
                 reconcile_warmers()
-                return jsonify(cam)
+                return jsonify(redact_cam(cam))
     abort(404)
 
 
@@ -779,7 +1098,7 @@ def reorder():
         # keep any not mentioned, appended at the end
         reordered += [c for c in cams if c["id"] not in order]
         save_cameras(reordered)
-    return jsonify(reordered)
+    return jsonify([redact_cam(c) for c in reordered])
 
 
 # --------------------------------------------------------------------------- #
@@ -870,6 +1189,9 @@ def proxy_webrtc():
 
 
 if __name__ == "__main__":
+    cams = load_cameras()
+    if cams:
+        save_cameras(cams)  # one-time migration: encrypts any plaintext credentials
     threading.Thread(target=sync_all, daemon=True).start()
     threading.Thread(target=_stats_loop, daemon=True).start()
     app.run(host="0.0.0.0", port=APP_PORT, threaded=True)

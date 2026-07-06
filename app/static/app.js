@@ -60,7 +60,9 @@ function applyDisplay() {
 
 async function reload() {
   try {
-    const next = await (await fetch('/api/cameras')).json();
+    const resp = await fetch('/api/cameras');
+    if (resp.status === 401) return showAuth('login');   // session expired
+    const next = await resp.json();
     const changed = JSON.stringify(next.map(c => c.id)) !== JSON.stringify(cameras.map(c => c.id));
     cameras = next;
     $('t-count').textContent = cameras.length;
@@ -451,7 +453,65 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') { show(current + 1); resetAutoAdvance(); }
 });
 
-boot();
+// ---- optional console password ----------------------------------------------
+// The server gates /api/* and /proxy/* when a password is set. Boot goes
+// through /api/auth/status: locked -> login overlay; never-prompted -> the
+// one-time "protect this console?" setup card; otherwise straight to boot().
+function showAuth(which) {
+  $('auth-layer').classList.remove('hidden');
+  $('auth-login').classList.toggle('hidden', which !== 'login');
+  $('auth-setup').classList.toggle('hidden', which !== 'setup');
+  (which === 'login' ? $('auth-pw') : $('setup-pw')).focus();
+}
+
+async function doLogin() {
+  const r = await fetch('/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: $('auth-pw').value }),
+  }).catch(() => null);
+  if (r && r.ok) location.reload();
+  else $('auth-err').classList.remove('hidden');
+}
+
+function setupErr(msg) {
+  const e = $('setup-err');
+  e.textContent = msg;
+  e.classList.remove('hidden');
+}
+
+async function doSetup(enable) {
+  if (enable) {
+    const pw = $('setup-pw').value;
+    if (pw.length < 4) return setupErr('Use at least 4 characters.');
+    if (pw !== $('setup-pw2').value) return setupErr("The passwords don't match.");
+    const r = await fetch('/api/auth/config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: true, password: pw }),
+    }).catch(() => null);
+    if (!(r && r.ok)) return setupErr('Could not save — try again.');
+    location.reload();
+    return;
+  }
+  try { await fetch('/api/auth/skip', { method: 'POST' }); } catch (_) {}
+  $('auth-layer').classList.add('hidden');
+  boot();
+}
+
+$('auth-go').onclick = doLogin;
+$('auth-pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
+$('setup-go').onclick = () => doSetup(true);
+$('setup-skip').onclick = () => doSetup(false);
+$('setup-pw2').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSetup(true); });
+
+async function authBoot() {
+  let st = { enabled: false, authed: true, prompted: true };
+  try { st = await (await fetch('/api/auth/status', { cache: 'no-store' })).json(); } catch (_) {}
+  if (st.enabled && !st.authed) return showAuth('login');
+  if (!st.prompted) return showAuth('setup');
+  boot();
+}
+
+authBoot();
 
 // PWA: register the root-scoped service worker (no-op on http:// non-localhost).
 if ('serviceWorker' in navigator) {

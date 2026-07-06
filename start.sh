@@ -8,7 +8,11 @@ cd "$PISCOPE_DIR"
 if ! command -v docker &>/dev/null; then
     echo "piscope: Docker not found — installing..."
     curl -fsSL https://get.docker.com | sh
-    usermod -aG docker pi
+    # Let the account that owns the install dir run docker without sudo.
+    PISCOPE_USER="$(stat -c '%U' "$PISCOPE_DIR")"
+    if [ "$PISCOPE_USER" != "root" ]; then
+        usermod -aG docker "$PISCOPE_USER"
+    fi
 fi
 
 if ! docker compose version &>/dev/null; then
