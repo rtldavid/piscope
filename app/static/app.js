@@ -133,6 +133,7 @@ function clearStats() {
   if (statTick) { clearInterval(statTick); statTick = null; }
   statCam = null; statReading = null;
   $('stats').classList.add('hidden');
+  $('stats-nav').classList.add('hidden');
 }
 
 function startStats(cam) {
@@ -176,8 +177,8 @@ function renderStats() {
   }
   $('ring').classList.toggle('hidden', !showRing);
 
-  // selected stat chips, in the configured order
-  let html = '';
+  // selected stat tiles, in the configured order
+  const tiles = [];
   if (ok) {
     for (const key of STAT_DEFS.fields(sc)) {
       const def = STAT_DEFS.DEFS[key];
@@ -187,15 +188,51 @@ function renderStats() {
         if (!printing) continue;                          // print-only value, idle
         if (def.tick) v = Math.max(0, Number(v) + def.tick * age);
       }
-      html += `<div class="stat"><span class="stat-val">${escapeHtml(def.fmt(v))}</span>`
-            + `<span class="stat-tag">${escapeHtml(def.tag)}</span></div>`;
+      tiles.push(`<div class="stat"><span class="stat-val">${escapeHtml(def.fmt(v))}</span>`
+               + `<span class="stat-tag">${escapeHtml(def.tag)}</span></div>`);
     }
   }
-  const box = $('stats-text');
-  box.innerHTML = html;
-  box.classList.toggle('hidden', html === '');
-  $('stats').classList.toggle('hidden', !(showRing || html !== ''));
+  $('stats').classList.toggle('hidden', !(showRing || tiles.length));  // before placeStats: measuring needs it visible
+  placeStats(tiles, showRing);
 }
+
+// Distribute the tiles across the overlay's three spots, in configured order:
+// up to 2 beside the ring, then up the column above the ring until it would
+// run into the top overlays (feed label / dots), then above the nav arrows.
+// Portrait phones keep the original single column beside the ring — their
+// control strip below the video has fixed rows with nowhere to overflow to.
+function placeStats(tiles, showRing) {
+  const side = $('stats-side'), above = $('stats-above'), extra = $('stats-nav');
+  const portrait = matchMedia('(orientation: portrait) and (max-width: 600px)').matches;
+  let sideT = tiles, aboveT = [], extraT = [];
+  if (!portrait) {
+    sideT = showRing ? tiles.slice(0, 2) : [];   // beside-the-ring spots only exist with a ring
+    const rest = showRing ? tiles.slice(2) : tiles;
+    let fit = rest.length;
+    if (rest.length) {
+      // render the whole remainder, measure how many tiles actually fit, demote the rest
+      above.innerHTML = rest.join('');
+      above.classList.remove('hidden');
+      const h = above.firstElementChild.offsetHeight;
+      const g = parseFloat(getComputedStyle(above).rowGap) || 0;
+      const room = above.getBoundingClientRect().bottom
+                 - $('stage').getBoundingClientRect().top - 56;
+      fit = Math.max(0, Math.floor((room + g) / (h + g)));
+    }
+    aboveT = rest.slice(0, fit);
+    extraT = rest.slice(fit);
+  }
+  side.innerHTML = sideT.join('');
+  above.innerHTML = aboveT.join('');
+  extra.innerHTML = extraT.join('');
+  side.classList.toggle('hidden', !sideT.length);
+  above.classList.toggle('hidden', !aboveT.length);
+  extra.classList.toggle('hidden', !extraT.length);
+  extra.classList.toggle('no-nav', $('nav').classList.contains('hidden'));
+}
+
+// re-flow the tile columns when the window/stage geometry changes
+window.addEventListener('resize', () => { if (statCam) renderStats(); });
 
 // ---- auto-advance -----------------------------------------------------------
 // Idempotent: starts the timer if it should run and isn't already, and stops it

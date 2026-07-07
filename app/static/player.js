@@ -112,6 +112,7 @@ function createFeed(video, img, cam, { onLive, onError, onMode, onWait, webrtc }
     } catch (_) { return rtcFallback(); }
     rtc = pc;
     started = false;
+    video.classList.remove('hidden');   // reserve the feed slot while signaling (see useMse)
     pc.addTransceiver('video', { direction: 'recvonly' });
 
     pc.ontrack = (e) => {
@@ -179,6 +180,13 @@ function createFeed(video, img, cam, { onLive, onError, onMode, onWait, webrtc }
   // ---- MSE / fragmented-MP4 path -------------------------------------------
   async function useMse() {
     started = false;
+    // Show the (black) video element before the stream request, not after it
+    // resolves — a cold on-demand stream can take seconds, and portrait layouts
+    // size the rows below the feed off this element, so a hidden feed makes
+    // them jump. Black-on-black, invisible on every other layout.
+    img.classList.add('hidden');
+    img.removeAttribute('src');
+    video.classList.remove('hidden');
     abort = new AbortController();
     let resp;
     try {
@@ -195,13 +203,10 @@ function createFeed(video, img, cam, { onLive, onError, onMode, onWait, webrtc }
       return fallback();
     }
 
-    img.classList.add('hidden');
-    img.removeAttribute('src');
     startedPlay = false;
     video.muted = true;
     video.autoplay = false;   // we start playback ourselves once a cushion exists
     video.playsInline = true;
-    video.classList.remove('hidden');
 
     ms = new MS_IMPL();
     if (USE_MANAGED) {

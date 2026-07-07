@@ -73,15 +73,20 @@
       <div class="grid hidden" id="grid"></div>
 
       <div class="stats hidden" id="stats">
-        <div class="stats-text hidden" id="stats-text"></div>
-        <div class="ring" id="ring">
-          <svg viewBox="0 0 44 44">
-            <circle class="ring-track" cx="22" cy="22" r="19"></circle>
-            <circle class="ring-prog" id="ring-prog" cx="22" cy="22" r="19"></circle>
-          </svg>
-          <span class="ring-pct" id="ring-pct">0%</span>
+        <div class="stats-col stats-side hidden" id="stats-side"></div>
+        <div class="stats-main">
+          <div class="stats-col stats-above hidden" id="stats-above"></div>
+          <div class="ring" id="ring">
+            <svg viewBox="0 0 44 44">
+              <circle class="ring-track" cx="22" cy="22" r="19"></circle>
+              <circle class="ring-prog" id="ring-prog" cx="22" cy="22" r="19"></circle>
+            </svg>
+            <span class="ring-pct" id="ring-pct">0%</span>
+          </div>
         </div>
       </div>
+
+      <div class="stats-col stats-nav hidden" id="stats-nav"></div>
 
       <nav class="nav hidden" id="nav">
         <button class="swap" id="prev" title="Previous feed (←)">

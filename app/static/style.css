@@ -74,6 +74,9 @@ html, body {
   background: #000;
   overflow: hidden;
   container-type: size;   /* lets the stats overlay size against the stream height */
+  /* constant 224px, but never taller than half the stream; every stat tile —
+     including the overflow ones above the nav arrows — scales off this */
+  --ring-size: min(224px, 50cqh);
 }
 .feed {
   width: 100%; height: 100%; object-fit: contain;
@@ -116,19 +119,30 @@ html, body {
 }
 .feed-index b { color: #fff; }
 
-/* print-stats overlay — bottom-right of the feed */
+/* print-stats overlay — bottom-right of the feed. Tiles fill three spots in
+   order: up to 2 beside the ring, then a column above the ring (as many as fit
+   under the top overlays — app.js measures), then a column above the nav
+   arrows at bottom-left. */
 .stats {
   position: absolute; bottom: 22px; right: 26px; z-index: 4;
-  display: flex; align-items: center;
-  /* constant 224px, but never taller than half the stream; everything below
-     scales off this so the ring + timer stay proportional at any window size */
-  --ring-size: min(224px, 50cqh);
+  display: flex; align-items: flex-end;
   gap: calc(var(--ring-size) * 0.10);
 }
-.stats-text {
+.stats-col {
   display: flex; flex-direction: column; align-items: center;
   gap: calc(var(--ring-size) * 0.06);
 }
+.stats-side { height: var(--ring-size); justify-content: center; }  /* centers its tiles on the ring */
+.stats-main {
+  display: flex; flex-direction: column; align-items: center;
+  gap: calc(var(--ring-size) * 0.10);
+}
+.stats-nav {
+  position: absolute; left: 18px; bottom: calc(18px + 69px + 14px); z-index: 4;
+  align-items: flex-start;
+}
+.stats-nav .stat { align-items: flex-start; }
+.stats-nav.no-nav { bottom: 22px; }   /* single feed: no arrows to sit above */
 .stat {
   display: flex; flex-direction: column; align-items: center; line-height: 1.02;
 }
@@ -517,6 +531,8 @@ button.warm.on:hover { background: var(--accent-2); border-color: var(--accent-2
   /* keep the bottom overlays clear of the home indicator */
   .nav { bottom: calc(18px + env(safe-area-inset-bottom)); }
   .stats { bottom: calc(22px + env(safe-area-inset-bottom)); }
+  .stats-nav { bottom: calc(18px + 52px + 12px + env(safe-area-inset-bottom)); }
+  .stats-nav.no-nav { bottom: calc(22px + env(safe-area-inset-bottom)); }
   .feed-index { bottom: calc(18px + env(safe-area-inset-bottom)); }
   /* grid view: the big console sizes are way too large on a phone */
   .grid-tag { font-size: 15px; }
@@ -537,10 +553,23 @@ button.warm.on:hover { background: var(--accent-2); border-color: var(--accent-2
     justify-content: flex-start; align-items: stretch;
     padding-bottom: calc(6px + env(safe-area-inset-bottom));
   }
-  .feed { flex: 0 0 auto; width: 100%; height: auto; }
+  /* Before the first frame the feed has no intrinsic size, which would let the
+     stats/arrows rows below claim the whole screen and then jump down when the
+     stream appears. Reserve a 16:9 slot up front; the stream's real ratio takes
+     over once it's known (`auto`). */
+  .feed { flex: 0 0 auto; width: 100%; height: auto; aspect-ratio: auto 16 / 9; }
   .feed-index { display: none; }               /* the dots already show position */
 
-  /* row 1 — stats: time-left text on the left, ring on the right (same row) */
+  /* NO SIGNAL and the loading spinner cover just the video slot here — inset:0
+     would blanket the stats/arrows rows below it. */
+  .no-signal, .spinner {
+    inset: auto; top: 0; left: 0; right: 0;
+    height: auto; aspect-ratio: 16 / 9;
+  }
+
+  /* row 1 — stats: time-left text on the left, ring on the right (same row).
+     The tiered overflow doesn't apply here (app.js keeps every tile in the
+     side column on portrait phones), so hide the above-arrows spot. */
   .stats {
     position: static; transform: none;
     flex: 1 1 0;                                /* shares the black space ... */
@@ -549,6 +578,8 @@ button.warm.on:hover { background: var(--accent-2); border-color: var(--accent-2
     container-type: size;                       /* ... and scales to fill its half */
     --ring-size: min(44vw, 84cqh);
   }
+  .stats-side { height: auto; }
+  .stats-nav { display: none; }
 
   /* row 2 — the prev/next arrows */
   .nav {
