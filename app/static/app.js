@@ -12,6 +12,23 @@ let current = 0;
 let cfg = { webrtc_enabled: false };
 let display = { auto_advance: false, interval: 10, grid: false };
 
+// Per-device view overrides (the 👁 VIEW popover) — stored only in this
+// browser's localStorage, as a filter on top of the shared console settings.
+// Absent key = Auto (follow ⚙ Manage). Keys: overlay 'ring'|'off',
+// badges 'hidden', grid bool, auto_advance bool.
+const VIEW_KEY = 'piscope_view';
+let view = {};
+function loadView() {
+  try { view = JSON.parse(localStorage.getItem(VIEW_KEY) || '{}') || {}; } catch (_) { view = {}; }
+}
+function saveView() {
+  if (Object.keys(view).length) localStorage.setItem(VIEW_KEY, JSON.stringify(view));
+  else localStorage.removeItem(VIEW_KEY);
+}
+// Effective settings = console values with this device's overrides on top.
+function effGrid() { return view.grid != null ? view.grid : !!display.grid; }
+function effAdvance() { return view.auto_advance != null ? view.auto_advance : !!display.auto_advance; }
+
 const $ = (id) => document.getElementById(id);
 const feed = $('feed'), meta = $('meta'), empty = $('empty'), idxEl = $('index');
 
@@ -53,8 +70,11 @@ async function reloadDisplay() {
 
 function applyDisplay() {
   if (!cameras.length) { showEmpty(); return; }
-  if (display.grid) enterGrid();
-  else { exitGrid(); show(current, true); }
+  if (effGrid()) enterGrid();
+  else {
+    exitGrid();
+    if (!feedPlayer) show(current, true);   // don't restart a feed that's already live
+  }
   resetAutoAdvance();   // a settings change should apply the new interval now
 }
 
@@ -69,7 +89,7 @@ async function reload() {
     if (current >= cameras.length) current = Math.max(0, cameras.length - 1);
     if (!cameras.length) { showEmpty(); return; }
     renderDots();
-    if (display.grid) enterGrid();
+    if (effGrid()) enterGrid();
     else { exitGrid(); if (changed || !feedPlayer) show(current, true); }
     setupAutoAdvance();
   } catch (_) {}
@@ -161,6 +181,11 @@ async function pollStats(cam) {
 function renderStats() {
   const cam = statCam;
   if (!cam) return;
+  if (view.overlay === 'off') {           // this device: no stats overlay at all
+    $('stats').classList.add('hidden');
+    $('stats-nav').classList.add('hidden');
+    return;
+  }
   const sc = cam.stats || {};
   const r = statReading || {};
   const ok = !r.error;
@@ -177,9 +202,9 @@ function renderStats() {
   }
   $('ring').classList.toggle('hidden', !showRing);
 
-  // selected stat tiles, in the configured order
+  // selected stat tiles, in the configured order ('ring' devices skip them)
   const tiles = [];
-  if (ok) {
+  if (ok && view.overlay !== 'ring') {
     for (const key of STAT_DEFS.fields(sc)) {
       const def = STAT_DEFS.DEFS[key];
       let v = r[key];
@@ -240,7 +265,7 @@ window.addEventListener('resize', () => { if (statCam) renderStats(); });
 // don't keep resetting the countdown (which would starve intervals > the reload
 // period). Use resetAutoAdvance() to restart the countdown (manual nav / changes).
 function setupAutoAdvance() {
-  const want = display.auto_advance && !display.grid && cameras.length > 1;
+  const want = effAdvance() && !effGrid() && cameras.length > 1;
   if (!want) {
     if (advanceTimer) { clearInterval(advanceTimer); advanceTimer = null; }
     return;
@@ -393,13 +418,14 @@ function renderGridCell(cell, c) {
   const configured = sc.source && sc.source !== 'none';
   const age = Math.round(Math.max(0, (Date.now() - (gridAt[c.id] || 0)) / 1000));
 
+  // the grid analog of the device overlay filter: bar ≈ ring, chips ≈ tiles
   const bar = cell.querySelector('.grid-bar');
-  const showBar = printing && configured && sc.show_progress;
+  const showBar = printing && configured && sc.show_progress && view.overlay !== 'off';
   if (showBar) bar.querySelector('span').style.width = `${Math.max(0, Math.min(100, Number(r.progress) || 0))}%`;
   bar.classList.toggle('hidden', !showBar);
 
   let html = '';
-  if (configured && ok) {
+  if (configured && ok && !view.overlay) {
     for (const key of STAT_DEFS.fields(sc)) {
       const def = STAT_DEFS.DEFS[key];
       let v = r[key];
@@ -489,6 +515,48 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft') { show(current - 1); resetAutoAdvance(); }
   if (e.key === 'ArrowRight') { show(current + 1); resetAutoAdvance(); }
 });
+
+// ---- 👁 VIEW popover — per-device view overrides ------------------------------
+// Everything applies instantly and only to this browser (localStorage).
+function applyView() {
+  document.body.classList.toggle('hide-badges', view.badges === 'hidden');
+  $('view-btn').classList.toggle('active', Object.keys(view).length > 0);
+  if (cameras.length) applyDisplay();     // grid/advance overrides (no-op mid-boot)
+  if (statCam) renderStats();             // overlay filter
+}
+
+// Reflect the stored overrides on the segmented buttons.
+function renderViewPop() {
+  document.querySelectorAll('#view-pop .vp-seg').forEach((seg) => {
+    const cur = view[seg.dataset.k] == null ? '' : String(view[seg.dataset.k]);
+    seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === cur));
+  });
+}
+
+$('view-pop').addEventListener('click', (e) => {
+  const b = e.target.closest('.vp-seg button');
+  if (!b) return;
+  const k = b.parentElement.dataset.k;
+  if (b.dataset.v === '') delete view[k];                                  // back to Auto
+  else if (k === 'grid' || k === 'auto_advance') view[k] = b.dataset.v === 'true';
+  else view[k] = b.dataset.v;
+  saveView(); renderViewPop(); applyView();
+});
+$('vp-reset').onclick = () => { view = {}; saveView(); renderViewPop(); applyView(); };
+$('view-btn').onclick = () => { renderViewPop(); $('view-pop').classList.toggle('hidden'); };
+document.addEventListener('click', (e) => {
+  if (!$('view-pop').classList.contains('hidden')
+      && !e.target.closest('#view-pop') && !e.target.closest('#view-btn')) {
+    $('view-pop').classList.add('hidden');
+  }
+});
+// Another tab of this browser changed the overrides — follow along.
+window.addEventListener('storage', (e) => {
+  if (e.key === VIEW_KEY) { loadView(); renderViewPop(); applyView(); }
+});
+
+loadView();
+applyView();
 
 // ---- optional console password ----------------------------------------------
 // The server gates /api/* and /proxy/* when a password is set. Boot goes

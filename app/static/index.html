@@ -22,7 +22,35 @@
         <span>FEEDS <b id="t-count">0</b></span>
         <span>NET <b id="t-online">0</b> LIVE</span>
         <span id="t-clock">--:--:--</span>
+        <button class="gear" id="view-btn" title="View options for this screen">👁 VIEW</button>
         <a class="gear" href="/admin">⚙ MANAGE</a>
+      </div>
+
+      <div class="view-pop hidden" id="view-pop">
+        <h3>This screen</h3>
+        <div class="vp-row"><span class="vp-label">Overlay</span>
+          <div class="vp-seg" data-k="overlay">
+            <button data-v="">Auto</button><button data-v="ring">Ring</button><button data-v="off">Off</button>
+          </div>
+        </div>
+        <div class="vp-row"><span class="vp-label">Badges</span>
+          <div class="vp-seg" data-k="badges">
+            <button data-v="">Auto</button><button data-v="hidden">Hidden</button>
+          </div>
+        </div>
+        <div class="vp-row"><span class="vp-label">View</span>
+          <div class="vp-seg" data-k="grid">
+            <button data-v="">Auto</button><button data-v="false">Single</button><button data-v="true">Grid</button>
+          </div>
+        </div>
+        <div class="vp-row"><span class="vp-label">Advance</span>
+          <div class="vp-seg" data-k="auto_advance">
+            <button data-v="">Auto</button><button data-v="true">On</button><button data-v="false">Off</button>
+          </div>
+        </div>
+        <p class="vp-hint">Only affects this screen. <b>Auto</b> follows the console settings
+          from ⚙ Manage; anything else stays pinned on this device.</p>
+        <button class="vp-reset" id="vp-reset">Reset to Auto</button>
       </div>
     </header>
 

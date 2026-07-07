@@ -41,6 +41,7 @@ html, body {
 
 /* top bar */
 .topbar {
+  position: relative;   /* anchors the 👁 VIEW popover */
   display: flex; align-items: center; gap: 18px;
   padding: 14px 22px;
   /* keep the bar below the phone status bar / notch in standalone PWA mode */
@@ -66,6 +67,48 @@ html, body {
   border-radius: 3px; transition: .15s; text-transform: uppercase;
 }
 .gear:hover { color: var(--accent); border-color: var(--accent); }
+button.gear { background: none; font: inherit; font-size: 12px; cursor: pointer; }
+.gear.active { color: var(--accent); border-color: var(--accent); }  /* overrides live on this screen */
+
+/* 👁 VIEW popover — per-device view overrides (stored in this browser only) */
+.view-pop {
+  position: absolute; top: calc(100% + 8px); right: 14px; z-index: 40;
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: 4px;
+  padding: 16px; box-shadow: 0 12px 36px rgba(0,0,0,.5);
+  max-width: min(320px, calc(100vw - 20px));
+}
+.view-pop h3 {
+  font-size: 12px; letter-spacing: 1.2px; text-transform: uppercase;
+  color: var(--text); margin-bottom: 4px;
+}
+.vp-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 18px; margin-top: 10px;
+}
+.vp-label {
+  font-size: 11px; letter-spacing: 1px; text-transform: uppercase;
+  color: var(--text-dim);
+}
+.vp-seg { display: flex; border: 1px solid var(--line-2); border-radius: 3px; overflow: hidden; }
+.vp-seg button {
+  background: none; border: none; border-left: 1px solid var(--line-2);
+  color: var(--text-dim); font: inherit; font-size: 11px; letter-spacing: .5px;
+  text-transform: uppercase; padding: 6px 10px; cursor: pointer; transition: .12s;
+}
+.vp-seg button:first-child { border-left: none; }
+.vp-seg button:hover { color: var(--text); }
+.vp-seg button.on { background: var(--accent); color: #fff; }
+.vp-hint { font-size: 11px; color: var(--text-dim); line-height: 1.55; margin-top: 14px; max-width: 260px; }
+.vp-hint b { color: var(--text); }
+.vp-reset {
+  margin-top: 10px; background: none; border: 1px solid var(--line-2); border-radius: 3px;
+  color: var(--text-dim); font: inherit; font-size: 11px; letter-spacing: .5px;
+  text-transform: uppercase; padding: 6px 10px; cursor: pointer; transition: .15s;
+}
+.vp-reset:hover { color: var(--accent); border-color: var(--accent); }
+
+/* device override: hide the transport badges everywhere */
+body.hide-badges .encode-badge, body.hide-badges .grid-badge { display: none !important; }
 
 /* the feed stage — black video on the dark charcoal grid (no light frame) */
 .stage {
