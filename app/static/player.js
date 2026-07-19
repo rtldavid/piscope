@@ -54,7 +54,7 @@ const ALLOW_MJPEG_FALLBACK = true;
 function createFeed(video, img, cam, { onLive, onError, onMode, onWait, webrtc } = {}) {
   let stopped = false, usingImg = false;
   let ms = null, sb = null, reader = null, abort = null, trimTimer = null, objUrl = null;
-  let playWatch = null, reconnectTimer = null, started = false;
+  let playWatch = null, reconnectTimer = null, started = false, imgWatch = null;
   let rtc = null, rtcWatch = null;
   let lastT = 0, lastAdvanceAt = 0, lastSeekAt = 0;   // stall detector: playhead pos + when it last moved + last recovery seek
   let startedPlay = false, lastReconnectAt = 0;       // prebuffer gate + reconnect throttle
@@ -85,8 +85,28 @@ function createFeed(video, img, cam, { onLive, onError, onMode, onWait, webrtc }
     video.classList.add('hidden');
     try { video.srcObject = null; } catch (_) {}
     video.removeAttribute('src');
-    img.onload = emitLive;
-    img.onerror = emitError;
+    let painted = false;
+    // Watchdog: MJPEG has no 'error' event for a source that connects and streams
+    // bytes but never delivers a frame the <img> can decode (e.g. a firehose the
+    // tab can't keep up with, or malformed frames). Without this the spinner rides
+    // forever AND the heavy stream keeps pegging the tab. If nothing paints in
+    // time, cut the stream and report NO SIGNAL — mirrors playWatch on the MSE path.
+    if (imgWatch) clearTimeout(imgWatch);
+    imgWatch = setTimeout(() => {
+      if (stopped || painted) return;
+      img.onload = img.onerror = null;
+      img.removeAttribute('src');   // stop pulling so it stops hammering the tab
+      emitError();
+    }, 10000);
+    img.onload = () => {
+      painted = true;
+      if (imgWatch) { clearTimeout(imgWatch); imgWatch = null; }
+      emitLive();
+    };
+    img.onerror = () => {
+      if (imgWatch) { clearTimeout(imgWatch); imgWatch = null; }
+      emitError();
+    };
     img.classList.remove('hidden');
     emitMode('MJPEG');
     img.src = `/proxy/stream.mjpeg?src=${encodeURIComponent(cam.id)}&_=${Date.now()}`;
@@ -402,6 +422,7 @@ function createFeed(video, img, cam, { onLive, onError, onMode, onWait, webrtc }
       stopped = true;
       document.removeEventListener('visibilitychange', onVisibility);
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (imgWatch) { clearTimeout(imgWatch); imgWatch = null; }
       cleanupRtc();
       cleanupMse();
       video.removeEventListener('playing', onPlaying);
