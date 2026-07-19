@@ -483,6 +483,82 @@ _bambu = {}        # cam_id -> {client, host, code, serial, reading}
 _bambu_lock = threading.Lock()
 
 
+def _b_num(v):
+    """Bambu reports many numbers as strings; coerce to float or None."""
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _b_fan(v):
+    """Bambu fan speeds are a 0-15 PWM level (string); express as a percent."""
+    n = _b_num(v)
+    return round(n / 15 * 100) if n is not None else None
+
+
+def _bambu_material(ams):
+    """Filament type of the currently-loaded AMS tray (or external spool)."""
+    if not isinstance(ams, dict):
+        return None
+    try:
+        now = int(ams.get("tray_now"))
+    except (TypeError, ValueError):
+        return None
+    if now in (254, 255):                       # external spool / nothing loaded
+        vt = ams.get("vt_tray") or {}
+        return (vt.get("tray_type") or "").strip() or None
+    for unit in ams.get("ams") or []:
+        try:
+            base = int(unit.get("id")) * 4
+        except (TypeError, ValueError):
+            continue
+        for tray in unit.get("tray") or []:
+            try:
+                if base + int(tray.get("id")) == now:
+                    return (tray.get("tray_type") or "").strip() or None
+            except (TypeError, ValueError):
+                continue
+    return None
+
+
+def _bambu_merge(r, p):
+    """Merge a Bambu `print` report (often a partial delta) into reading `r`."""
+    if "mc_percent" in p:
+        r["progress"] = p["mc_percent"]
+    if "mc_remaining_time" in p:
+        rt = p["mc_remaining_time"]
+        r["time_left"] = rt * 60 if rt is not None else None  # min -> s
+    if "gcode_state" in p:
+        r["state"] = p["gcode_state"]
+    if "layer_num" in p:
+        r["layer_num"] = p["layer_num"]
+    if "total_layer_num" in p:
+        r["total_layer_num"] = p["total_layer_num"]
+    if "bed_temper" in p:
+        r["bed_temp"] = p["bed_temper"]
+    if "bed_target_temper" in p:
+        r["bed_target"] = p["bed_target_temper"]
+    if "nozzle_temper" in p:
+        r["nozzle_temp"] = p["nozzle_temper"]
+    if "nozzle_target_temper" in p:
+        r["nozzle_target"] = p["nozzle_target_temper"]
+    if "chamber_temper" in p:
+        r["chamber_temp"] = p["chamber_temper"]
+    if "spd_mag" in p:
+        r["speed"] = _b_num(p["spd_mag"])
+    if "cooling_fan_speed" in p:
+        r["fan_part"] = _b_fan(p["cooling_fan_speed"])
+    if "big_fan1_speed" in p:
+        r["fan_aux"] = _b_fan(p["big_fan1_speed"])
+    if "big_fan2_speed" in p:
+        r["fan_chamber"] = _b_fan(p["big_fan2_speed"])
+    if "ams" in p:
+        mat = _bambu_material(p["ams"])
+        if mat:
+            r["material"] = mat
+
+
 def _bambu_stop(cam_id):
     """Tear down a camera's MQTT client. Caller must hold _bambu_lock."""
     ent = _bambu.pop(cam_id, None)
@@ -526,18 +602,7 @@ def _bambu_ensure(cam_id, host, code):
                     pass
             p = payload.get("print")
             if isinstance(p, dict):
-                r = ent["reading"]
-                if "mc_percent" in p:
-                    r["progress"] = p["mc_percent"]
-                if "mc_remaining_time" in p:
-                    rt = p["mc_remaining_time"]
-                    r["time_left"] = rt * 60 if rt is not None else None  # min -> s
-                if "gcode_state" in p:
-                    r["state"] = p["gcode_state"]
-                if "bed_temper" in p:
-                    r["bed_temp"] = p["bed_temper"]
-                if "chamber_temper" in p:
-                    r["chamber_temp"] = p["chamber_temper"]
+                _bambu_merge(ent["reading"], p)
 
         client = mqtt.Client()
         client.username_pw_set("bblp", code)
@@ -575,12 +640,26 @@ def fetch_bambu(cam, sc):
     if not reading:
         return {"error": True}  # connected but no report received yet
     printing = reading.get("state") in ("RUNNING", "PAUSE")
+    layer = None
+    if printing and reading.get("total_layer_num"):
+        layer = f"{reading.get('layer_num', 0)} / {reading['total_layer_num']}"
     return {
+        # progress-gated values only make sense during an active print
         "progress": reading.get("progress") if printing else None,
         "time_left": reading.get("time_left") if printing else None,
+        "layer": layer,
         "state": reading.get("state"),
+        # always-available telemetry while the printer is reachable
+        "nozzle_temp": reading.get("nozzle_temp"),
+        "nozzle_target": reading.get("nozzle_target"),
         "bed_temp": reading.get("bed_temp"),
+        "bed_target": reading.get("bed_target"),
         "chamber_temp": reading.get("chamber_temp"),
+        "speed": reading.get("speed"),
+        "fan_part": reading.get("fan_part"),
+        "fan_aux": reading.get("fan_aux"),
+        "fan_chamber": reading.get("fan_chamber"),
+        "material": reading.get("material"),
     }
 
 

@@ -20,6 +20,7 @@ window.STAT_DEFS = (function () {
   const DEFS = {
     time_left:     { label: 'Time left',     tag: 'left',    live: true,  tick: -1, fmt: dur },
     elapsed:       { label: 'Elapsed',       tag: 'elapsed', live: true,  tick: +1, fmt: dur },
+    layer:         { label: 'Layer',         tag: 'layer',   live: true,  fmt: (v) => `${v}` },
     nozzle_temp:   { label: 'Nozzle temp',   tag: 'nozzle',  fmt: (v) => `${round(v)}°C` },
     nozzle_target: { label: 'Nozzle target', tag: 'set',     fmt: (v) => `${round(v)}°C` },
     bed_temp:      { label: 'Bed temp',      tag: 'bed',     fmt: (v) => `${round(v)}°C` },
@@ -30,17 +31,22 @@ window.STAT_DEFS = (function () {
     speed:         { label: 'Speed',         tag: 'speed',   fmt: (v) => `${round(v)}%` },
     fan_hotend:    { label: 'Hotend fan',    tag: 'hotend',  fmt: (v) => `${round(v)} rpm` },
     fan_print:     { label: 'Print fan',     tag: 'fan',     fmt: (v) => `${round(v)} rpm` },
+    fan_part:      { label: 'Part fan',      tag: 'fan',     fmt: (v) => `${round(v)}%` },
+    fan_aux:       { label: 'Aux fan',       tag: 'aux',     fmt: (v) => `${round(v)}%` },
+    fan_chamber:   { label: 'Chamber fan',   tag: 'ch fan',  fmt: (v) => `${round(v)}%` },
     material:      { label: 'Material',      tag: 'material', fmt: (v) => `${v}` },
     state:         { label: 'Printer state', tag: 'state',   fmt: title },
   };
 
-  // Which stats each source can actually provide. Prusa is fully worked out;
-  // Bambu/Klipper keep the fields they already reported (enrich later).
+  // Which stats each source can actually provide. Prusa and Bambu are fully
+  // worked out; Klipper keeps the fields it already reported (enrich later).
   const BY_SOURCE = {
     prusa: ['time_left', 'elapsed', 'nozzle_temp', 'nozzle_target', 'bed_temp',
             'bed_target', 'z_height', 'flow', 'speed', 'fan_hotend', 'fan_print',
             'material', 'state'],
-    bambu: ['time_left', 'bed_temp', 'chamber_temp', 'state'],
+    bambu: ['time_left', 'layer', 'nozzle_temp', 'nozzle_target', 'bed_temp',
+            'bed_target', 'chamber_temp', 'speed', 'fan_part', 'fan_aux',
+            'fan_chamber', 'material', 'state'],
     klipper: ['time_left', 'bed_temp', 'chamber_temp', 'state'],
   };
 

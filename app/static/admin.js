@@ -188,7 +188,7 @@ function validate(c) {
   if (c.type === 'prusa_buddy' && !c.fields.ip) return 'Enter the Buddy Cam IP.';
   if (c.type === 'custom' && !c.fields.source) return 'Enter a go2rtc source string.';
   if (c.stats && c.stats.source === 'prusa' && !c.stats.api_key && !editingSecrets.key) return 'Enter the PrusaLink API key, or set print stats to None.';
-  if (c.stats && c.stats.source === 'bambu' && !c.stats.access_code && !(c.fields && c.fields.access_code)) return 'Enter the Bambu access code, or use a Bambu camera preset that already has it.';
+  if (c.stats && c.stats.source === 'bambu' && !c.stats.access_code && !editingSecrets.key && !(c.fields && c.fields.access_code) && !editingSecrets.code) return 'Enter the Bambu access code, or use a Bambu camera preset that already has it.';
   if (c.stats && c.stats.source === 'klipper' && !c.stats.host && !(c.fields && c.fields.ip)) return 'Enter the Moonraker host (IP).';
   return null;
 }
