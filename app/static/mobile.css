@@ -1,0 +1,76 @@
+/* Phone-size overrides for the viewer and Manage pages.
+ * Loaded last so its media queries win over the desktop styles. */
+@media (max-width: 600px) {
+  .topbar { padding: calc(11px + env(safe-area-inset-top)) 14px 11px; gap: 10px; flex-wrap: wrap; }
+  .brand { font-size: 16px; }
+  .tele { gap: 12px; font-size: 11px; }
+  .tele #t-clock { display: none; }
+  .gear { padding: 5px 9px; }
+  .swap { width: 62px; height: 52px; }
+  .swap svg { width: 26px; height: 26px; }
+  .admin-wrap { padding: 28px 16px 64px; }
+  .admin h1 { font-size: 21px; }
+
+  .cam-item { flex-wrap: wrap; row-gap: 10px; }
+  .cam-item .nm { flex: 1 1 auto; min-width: 0; word-break: break-word; }
+  .cam-item .actions { flex-wrap: wrap; justify-content: flex-end; flex-basis: 100%; }
+  .card { padding: 18px 16px; }
+  .qr { width: 150px; height: 150px; }
+
+  .nav { bottom: calc(18px + env(safe-area-inset-bottom)); }
+  .stats { bottom: calc(22px + env(safe-area-inset-bottom)); }
+  .stats-nav { bottom: calc(18px + 52px + 12px + env(safe-area-inset-bottom)); }
+  .stats-nav.no-nav { bottom: calc(22px + env(safe-area-inset-bottom)); }
+  .feed-index { bottom: calc(18px + env(safe-area-inset-bottom)); }
+
+  .grid-tag { font-size: 15px; }
+  .grid-stats { gap: 4px; top: 6px; right: 6px; }
+  .grid-chip { font-size: 13px; padding: 2px 8px; }
+  .grid-badge { font-size: 10px; bottom: 16px; }
+  .grid-bar { height: 12px; }
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .stage {
+    display: flex; flex-direction: column;
+    justify-content: flex-start; align-items: stretch;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+
+  .feed { flex: 0 0 auto; width: 100%; height: auto; aspect-ratio: auto 16 / 9; }
+  .feed-index { display: none; }
+
+  .no-signal, .spinner {
+    inset: auto; top: 0; left: 0; right: 0;
+    height: auto; aspect-ratio: 16 / 9;
+  }
+
+  .stats {
+    position: static; transform: none;
+    flex: 1 1 0;
+    display: flex; flex-direction: row; align-items: center; justify-content: center;
+    gap: 5vw;
+    container-type: size;
+    --ring-size: min(44vw, 84cqh);
+  }
+  .stats-side { height: auto; }
+  .stats-nav { display: none; }
+
+  .nav {
+    position: static;
+    flex: 1 1 0;
+    display: flex; align-items: center; justify-content: center; gap: 8vw;
+    container-type: size;
+  }
+  .swap { width: min(38vw, 84cqh); height: min(38vw, 84cqh); }
+  .swap svg { width: 46%; height: 46%; }
+
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  .grid-tag { font-size: 15px; }
+  .grid-stats { gap: 4px; top: 6px; right: 6px; }
+  .grid-chip { font-size: 13px; padding: 2px 8px; }
+  .grid-badge { font-size: 10px; bottom: 16px; }
+  .grid-bar { height: 12px; }
+}

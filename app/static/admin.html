@@ -1,4 +1,6 @@
 <!DOCTYPE html>
+<!-- Manage page with the Feeds, Display, Remote Access and Security tabs.
+     Scripts load shared helpers first and the admin.js entrypoint last. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -12,7 +14,11 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PiScope">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/base.css">
+  <link rel="stylesheet" href="/static/viewer.css">
+  <link rel="stylesheet" href="/static/admin.css">
+  <link rel="stylesheet" href="/static/auth.css">
+  <link rel="stylesheet" href="/static/mobile.css">
 </head>
 <body>
   <div class="admin">
@@ -27,7 +33,6 @@
         </nav>
       </div>
 
-      <!-- ============================ FEEDS ============================ -->
       <section class="tab-panel" id="panel-feeds">
         <h1 style="margin-top:14px">FEED MANAGEMENT</h1>
         <p class="sub">Add, order, and remove camera sources. Changes apply live.</p>
@@ -49,7 +54,6 @@
             <option value="custom">Custom (raw go2rtc source)</option>
           </select>
 
-          <!-- per-type fields -->
           <div id="grp-url" class="hidden">
             <label>Stream URL</label>
             <input id="f-url" placeholder="http://192.168.1.40:8080/video  or  rtsp://user:pass@ip:554/stream1">
@@ -140,9 +144,21 @@
             </div>
           </div>
 
-          <!-- streaming / remote options -->
           <div class="stats-cfg">
-            <label>Remote streaming</label>
+            <div id="grp-transcode" class="hidden">
+              <label>Streaming</label>
+              <label class="opt-label">Re-encode this MJPEG camera to H264 on the Pi</label>
+              <select id="f-transcode">
+                <option value="off">Off - stream the camera's MJPEG as-is</option>
+                <option value="full">H264, native resolution</option>
+                <option value="720">H264, downscaled to 720p (lighter)</option>
+              </select>
+              <div class="hint">For heavy MJPEG cameras. A 1080p MJPEG feed can be 200+ Mbit/s - enough to
+                stall a browser tab or Wi-Fi link and show NO SIGNAL; as H264 the same picture is ~3-4 Mbit/s
+                and plays through the smooth H264 path like a Bambu or Prusa feed. Costs about one CPU core
+                while someone is watching (or while WARM is on). Turn it off if the camera already plays fine.</div>
+            </div>
+            <label style="margin-top:14px">Remote streaming</label>
             <div id="grp-remote-quality">
               <label class="opt-label">Quality over Tailscale (cellular)</label>
               <select id="f-remote-quality">
@@ -169,7 +185,6 @@
         </div>
       </section>
 
-      <!-- ============================ DISPLAY ============================ -->
       <section class="tab-panel hidden" id="panel-display">
         <h1 style="margin-top:14px">DISPLAY</h1>
         <p class="sub">Console view options — how feeds are shown on the dashboard. These are the
@@ -197,7 +212,6 @@
         <p class="hint saved-flag" id="d-saved">✓ Saved</p>
       </section>
 
-      <!-- ========================= REMOTE ACCESS ========================= -->
       <section class="tab-panel hidden" id="panel-remote">
         <h1 style="margin-top:14px">REMOTE ACCESS</h1>
         <p class="sub">Use PiScope from anywhere on your phone — installed like an app, reached
@@ -257,7 +271,6 @@
         </div>
       </section>
 
-      <!-- =========================== SECURITY =========================== -->
       <section class="tab-panel hidden" id="panel-security">
         <h1 style="margin-top:14px">SECURITY</h1>
         <p class="sub">Password-protect the console — the viewer, this Manage page, every
@@ -322,7 +335,18 @@
     </div>
   </div>
 
+  <script src="/static/dom.js"></script>
+  <script src="/static/camera-types.js"></script>
   <script src="/static/stats-catalog.js"></script>
+  <script src="/static/auth-overlay.js"></script>
+  <script src="/static/admin-tabs.js"></script>
+  <script src="/static/feed-form-stats.js"></script>
+  <script src="/static/feed-form.js"></script>
+  <script src="/static/camera-list.js"></script>
+  <script src="/static/display-tab.js"></script>
+  <script src="/static/remote-tab.js"></script>
+  <script src="/static/security-tab.js"></script>
   <script src="/static/admin.js"></script>
+  <script src="/static/sw-register.js"></script>
 </body>
 </html>

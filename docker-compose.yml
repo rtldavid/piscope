@@ -1,10 +1,5 @@
-# PiScope — runs on your Pi and serves the console at  http://<pi-ip>:<port>/
-#
-# Just like MotionEye: it uses the Pi's own IP and a port. No extra IPs.
-# Only ONE port is published (the app); the go2rtc feed engine stays on an
-# internal network and is reached only through the app's reverse proxy.
-#
-# Change the port by setting PORT, e.g.:  PORT=8000 docker compose up -d
+# PiScope stack: go2rtc feed engine, Python app and nginx front door on one internal network.
+# Only nginx publishes a port (PORT, default 8080); WebRTC media binds to the Tailscale IP when set.
 
 networks:
   piscope_internal:
@@ -12,21 +7,14 @@ networks:
 
 services:
   go2rtc:
-    image: alexxit/go2rtc:latest     # multi-arch, runs on Pi (arm64/armv7)
+    image: alexxit/go2rtc:latest
     container_name: piscope-go2rtc
     restart: unless-stopped
     networks:
-      - piscope_internal             # API/RTSP internal only — not exposed
+      - piscope_internal
     environment:
-      # WebRTC ICE candidate go2rtc advertises to the browser. start.sh sets it
-      # to the Pi's Tailscale IP so remote phones connect over the tailnet only
-      # (empty when Tailscale isn't set up → WebRTC just isn't offered).
       - TAILSCALE_IP=${TAILSCALE_IP:-}
     ports:
-      # WebRTC media only. Bound to the tailnet IP so it's reachable over
-      # Tailscale and nowhere else; falls back to all-interfaces (still behind
-      # home NAT) when no tailnet IP is known. UDP is primary; TCP is the
-      # fallback that cellular networks blocking UDP can still use.
       - "${TAILSCALE_IP:-0.0.0.0}:8555:8555/udp"
       - "${TAILSCALE_IP:-0.0.0.0}:8555:8555/tcp"
     volumes:
@@ -36,19 +24,28 @@ services:
     build: ./app
     container_name: piscope-app
     restart: unless-stopped
-    ports:
-      - "${PORT:-8080}:80"           # http://<pi-ip>:8080/  by default
     networks:
-      - piscope_internal             # so it can reach go2rtc
+      - piscope_internal
     environment:
       - GO2RTC_URL=http://piscope-go2rtc:1984
       - APP_PORT=80
-      # WebRTC is offered to remote (tailnet) viewers only when a Tailscale IP is
-      # present; on the LAN the MSE/H264 path is already optimal. Set to "false"
-      # to force it off entirely.
       - WEBRTC_ENABLED=${WEBRTC_ENABLED:-true}
       - TAILSCALE_IP=${TAILSCALE_IP:-}
     volumes:
-      - ./data:/data                 # camera list persists here
+      - ./data:/data
     depends_on:
+      - go2rtc
+
+  web:
+    image: nginx:1.27-alpine
+    container_name: piscope-web
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:80"
+    networks:
+      - piscope_internal
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - app
       - go2rtc

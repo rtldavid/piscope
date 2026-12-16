@@ -1,11 +1,5 @@
-/* PiScope print-stat catalog — the single source of truth for which stats each
- * printer source can overlay, their display labels (for the admin picker) and
- * value formatters (for the viewer overlays). Loaded by both index.html (viewer)
- * and admin.html (picker) before app.js / admin.js.
- *
- * Keys match the fields the server returns in /api/cameras/<id>/stats. `live`
- * marks values that only make sense during an active print (progress-gated);
- * everything else shows whenever the printer is reachable. */
+/* Print-stat catalog: which stats each printer source offers, their labels and formatters.
+ * Keys match /api/cameras/<id>/stats fields; `live` stats only show during an active print. */
 window.STAT_DEFS = (function () {
   function dur(s) {
     s = Math.max(0, Math.round(Number(s) || 0));
@@ -16,7 +10,6 @@ window.STAT_DEFS = (function () {
   const round = (v) => Math.round(Number(v));
   const title = (v) => { const s = String(v || ''); return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s; };
 
-  // Every stat we know how to render, keyed by the server field name.
   const DEFS = {
     time_left:     { label: 'Time left',     tag: 'left',    live: true,  tick: -1, fmt: dur },
     elapsed:       { label: 'Elapsed',       tag: 'elapsed', live: true,  tick: +1, fmt: dur },
@@ -38,8 +31,6 @@ window.STAT_DEFS = (function () {
     state:         { label: 'Printer state', tag: 'state',   fmt: title },
   };
 
-  // Which stats each source can actually provide. Prusa and Bambu are fully
-  // worked out; Klipper keeps the fields it already reported (enrich later).
   const BY_SOURCE = {
     prusa: ['time_left', 'elapsed', 'nozzle_temp', 'nozzle_target', 'bed_temp',
             'bed_target', 'z_height', 'flow', 'speed', 'fan_hotend', 'fan_print',
@@ -50,14 +41,10 @@ window.STAT_DEFS = (function () {
     klipper: ['time_left', 'bed_temp', 'chamber_temp', 'state'],
   };
 
-  // Ordered [key, def] list of the stats a source offers (for the picker).
   function optionsFor(source) {
     return (BY_SOURCE[source] || []).map((k) => [k, DEFS[k]]);
   }
 
-  // The selected field keys for a camera's stats config, tolerant of the old
-  // boolean shape (show_eta / show_bed / show_chamber) so saved cameras keep
-  // working until they're re-saved.
   function fields(sc) {
     if (!sc) return [];
     if (Array.isArray(sc.fields)) return sc.fields.filter((k) => DEFS[k]);
@@ -68,5 +55,20 @@ window.STAT_DEFS = (function () {
     return out;
   }
 
-  return { DEFS, BY_SOURCE, optionsFor, fields, dur };
+  function visible(sc, r, printing, age) {
+    const out = [];
+    for (const key of fields(sc)) {
+      const def = DEFS[key];
+      let v = r[key];
+      if (!def || v == null) continue;
+      if (def.live) {
+        if (!printing) continue;
+        if (def.tick) v = Math.max(0, Number(v) + def.tick * age);
+      }
+      out.push({ def, text: def.fmt(v) });
+    }
+    return out;
+  }
+
+  return { DEFS, BY_SOURCE, optionsFor, fields, visible, dur };
 })();

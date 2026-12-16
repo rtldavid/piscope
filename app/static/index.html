@@ -1,4 +1,6 @@
 <!DOCTYPE html>
+<!-- Viewer console page: one camera feed or the grid, with print-stat overlays.
+     Scripts load shared helpers first and the app.js entrypoint last. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -12,7 +14,11 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PiScope">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/base.css">
+  <link rel="stylesheet" href="/static/viewer.css">
+  <link rel="stylesheet" href="/static/admin.css">
+  <link rel="stylesheet" href="/static/auth.css">
+  <link rel="stylesheet" href="/static/mobile.css">
 </head>
 <body>
   <div class="app">
@@ -158,8 +164,20 @@
     </div>
   </div>
 
+  <script src="/static/dom.js"></script>
+  <script src="/static/camera-types.js"></script>
   <script src="/static/stats-catalog.js"></script>
   <script src="/static/player.js"></script>
+  <script src="/static/auth-overlay.js"></script>
+  <script src="/static/viewer-state.js"></script>
+  <script src="/static/view-overrides.js"></script>
+  <script src="/static/feed-indicators.js"></script>
+  <script src="/static/stats-overlay.js"></script>
+  <script src="/static/grid-view.js"></script>
+  <script src="/static/auto-advance.js"></script>
+  <script src="/static/console-bar.js"></script>
+  <script src="/static/viewer.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/sw-register.js"></script>
 </body>
 </html>

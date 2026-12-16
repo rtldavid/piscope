@@ -13,18 +13,24 @@ Nothing fancy with the network.
 ```
  Pi (192.168.1.10)
   └─ docker
-       ├─ piscope-app      ──► published on port 8080   ← browse here
-       │     (UI + reverse proxy)
+       ├─ piscope-web      ──► published on port 8080   ← browse here
+       │     (nginx front door: video straight from go2rtc, pages/API from the app)
+       ├─ piscope-app      ──► internal only
+       │     (UI, JSON API, printer stats, camera config)
        └─ piscope-go2rtc   ──► internal only (hidden)
              (the feed engine)
 
-   cameras / printers ──► go2rtc ──► app ──► your browser
+   cameras / printers ──► go2rtc ──► nginx ──► your browser
+                                        ▲
+                             app (auth check, pages, API)
 ```
 
-Only the app's port is published. The **go2rtc** feed engine — which does the
-hard RTSP/Bambu work and the one-connection fan-out — stays on an internal
-Docker network, reached only through the app. So you get one clean
-`pi-ip:port`, nothing else to expose.
+Only nginx's port is published. The **go2rtc** feed engine — which does the
+hard RTSP/Bambu work and the one-connection fan-out — and the Python app stay
+on an internal Docker network. nginx hands the video bytes straight from go2rtc
+to your browser (no Python in the hot path) and asks the app whether the viewer
+is signed in first, so the console password still gates every stream. You get
+one clean `pi-ip:port`, nothing else to expose.
 
 ---
 
@@ -161,8 +167,8 @@ change, or turn it off any time from the Security tab.
 
 ## Instant switching (keep-warm)
 
-H264 feeds (Bambu, Prusa, RTSP) take a few seconds to appear because go2rtc spins
-up a transcode on demand. To make a feed switch **instantly**, toggle **WARM** on
+H264 feeds (Bambu, Prusa, RTSP, and re-encoded IP cameras) take a few seconds to
+appear because go2rtc spins up a transcode on demand. To make a feed switch **instantly**, toggle **WARM** on
 it in **⚙ Manage**. That holds its transcode running continuously — instant, but
 it costs roughly a quarter to a full CPU core per warm feed, so enable it only
 for the feeds you flip to most.
@@ -189,6 +195,19 @@ Feeds**.
    supported via `ManagedMediaSource`.)
 3. **MJPEG** — the always-works floor: native-MJPEG IP cameras, or browsers
    without Media Source.
+
+### Heavy MJPEG cameras (re-encode to H264)
+
+Some IP cameras push a very fat MJPEG stream — a 1080p feed at ~16 fps can be
+**200+ Mbit/s**, which stalls a browser tab or a Wi-Fi link and shows up as
+**NO SIGNAL** even though the camera is fine. For those, set **Streaming →
+Re-encode this MJPEG camera to H264** on the camera in **⚙ Manage → Feeds**
+(native resolution, or downscaled to 720p for a lighter encode). PiScope then
+runs an ffmpeg transcode on the Pi and the feed plays through the smooth H264
+path like a Bambu or Prusa camera, at roughly 3–4 Mbit/s. It costs about one CPU
+core while someone is watching (or while **WARM** is on). If the camera already
+plays fine, leave it off — and if you can lower the JPEG quality or frame rate
+in the camera's own settings, that's cheaper still.
 
 ### Remote quality (per camera)
 

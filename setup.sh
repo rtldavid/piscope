@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# One-time install: sudoers rule + systemd unit. Run from the piscope dir:
-#   sudo ./setup.sh
-# Derives the install dir from this script's location and the user from
-# whoever ran sudo — nothing is hardcoded.
+# One-time install of the sudoers rule and systemd unit; run as: sudo ./setup.sh
+# The install dir and user are derived from this script's location and the sudo caller.
 set -e
 
 PISCOPE_DIR="$(cd "$(dirname "$0")" && pwd)"

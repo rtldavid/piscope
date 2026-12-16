@@ -1,18 +1,9 @@
 #!/usr/bin/env bash
-# PiScope remote access via Tailscale.
-#
-# Installs Tailscale (if needed), joins your tailnet, and exposes the PiScope
-# web app over HTTPS at  https://<this-host>.<your-tailnet>.ts.net  — so you can
-# reach it (and install the PWA) from your phone anywhere, with no open ports.
-#
-# One-time prerequisites in the Tailscale admin console
-# (https://login.tailscale.com/admin):
-#   * Enable MagicDNS
-#   * Enable HTTPS certificates
-# On your phone: install the Tailscale app and sign into the SAME tailnet.
+# Joins this Pi to your tailnet and serves PiScope over HTTPS at https://<host>.<tailnet>.ts.net.
+# Needs MagicDNS and HTTPS certificates enabled in the Tailscale admin console first.
 set -euo pipefail
 
-PORT="${PORT:-8080}"   # must match the port PiScope is published on (see docker-compose.yml)
+PORT="${PORT:-8080}"
 
 if ! command -v tailscale >/dev/null 2>&1; then
   echo "Installing Tailscale..."
@@ -23,7 +14,6 @@ echo "Bringing Tailscale up (follow the browser login link if shown)..."
 sudo tailscale up
 
 echo "Exposing PiScope (localhost:${PORT}) over HTTPS on your tailnet..."
-# --bg keeps the proxy running in the background and persists across reboots.
 sudo tailscale serve --bg "http://localhost:${PORT}"
 
 name="$(sudo tailscale status --json 2>/dev/null \

@@ -1,10 +1,10 @@
+# systemd unit template for PiScope; setup.sh replaces __PISCOPE_DIR__ with the install path.
+# Runs start.sh, which brings the Docker stack up.
 [Unit]
 Description=PiScope camera feed appliance
 After=network-online.target
 Wants=network-online.target
 
-# Template: setup.sh substitutes __PISCOPE_DIR__ with the real install path
-# when copying this into /etc/systemd/system/.
 [Service]
 Type=simple
 WorkingDirectory=__PISCOPE_DIR__

@@ -1,32 +1,22 @@
-# go2rtc — the streaming engine that sits under PiScope.
-# It ingests every camera (IP / RTSP / Bambu) and re-serves them as
-# MJPEG + WebRTC on the LAN. PiScope writes streams in dynamically via
-# the API, so the `streams:` block below normally stays empty.
+# go2rtc feed engine config; PiScope registers camera streams at runtime over its API.
+# WebRTC advertises only the Tailscale IP, and mjpeg_wallclock timestamps MJPEG for H264 re-encodes.
 
 api:
-  listen: ":1984"        # web UI, REST API, MJPEG + WebRTC endpoints
+  listen: ":1984"
 
 rtsp:
-  listen: ":8554"        # optional: re-expose any feed as plain RTSP for VLC etc.
+  listen: ":8554"
 
 webrtc:
-  listen: ":8555"        # low-latency transport (used by PiScope's WebRTC mode)
-  # No STUN: don't gather public (srflx) candidates. The only path we want is the
-  # tailnet host candidate below, so nothing about the public IP ends up in the
-  # SDP and the connection stays strictly device-to-device over Tailscale.
+  listen: ":8555"
   ice_servers: []
   candidates:
-    # Advertise the Pi's Tailscale IP (injected by start.sh via TAILSCALE_IP) so
-    # a remote phone connects device-to-device over the private tailnet — no
-    # public exposure. When TAILSCALE_IP is unset this is just ":8555", which
-    # go2rtc ignores, and WebRTC falls back to local candidates / isn't offered.
     - "${TAILSCALE_IP}:8555"
+
+ffmpeg:
+  mjpeg_wallclock: "-use_wallclock_as_timestamps 1 -fflags nobuffer -flags low_delay -i {input}"
 
 log:
   level: info
 
-# Streams are registered at runtime by the PiScope backend.
-# You can also pin permanent ones here, e.g.:
-#   streams:
-#     garage: rtsp://user:pass@192.168.1.50:554/stream1
 streams: {}

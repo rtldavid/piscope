@@ -1,15 +1,37 @@
-/* PiScope service worker — caches the app shell for instant load + offline,
- * while never touching live data (the MJPEG stream and JSON APIs).
- * Bump CACHE when shell assets change to force a refresh. */
-const CACHE = 'piscope-shell-v35';
+/* PiScope service worker: caches the app shell for instant load and offline use.
+ * Live data (/api, /proxy) is never intercepted; bump CACHE when shell assets change. */
+const CACHE = 'piscope-shell-v38';
 const SHELL = [
   '/',
   '/admin',
-  '/static/style.css',
-  '/static/app.js',
-  '/static/player.js',
-  '/static/admin.js',
+  '/static/base.css',
+  '/static/viewer.css',
+  '/static/admin.css',
+  '/static/auth.css',
+  '/static/mobile.css',
+  '/static/dom.js',
+  '/static/camera-types.js',
   '/static/stats-catalog.js',
+  '/static/player.js',
+  '/static/auth-overlay.js',
+  '/static/viewer-state.js',
+  '/static/view-overrides.js',
+  '/static/feed-indicators.js',
+  '/static/stats-overlay.js',
+  '/static/grid-view.js',
+  '/static/auto-advance.js',
+  '/static/console-bar.js',
+  '/static/viewer.js',
+  '/static/app.js',
+  '/static/sw-register.js',
+  '/static/admin-tabs.js',
+  '/static/feed-form-stats.js',
+  '/static/feed-form.js',
+  '/static/camera-list.js',
+  '/static/display-tab.js',
+  '/static/remote-tab.js',
+  '/static/security-tab.js',
+  '/static/admin.js',
   '/manifest.webmanifest',
   '/static/icons/icon-192.png',
   '/static/icons/icon-512.png',
@@ -34,12 +56,9 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // Never intercept live data: APIs and the proxied camera streams/snapshots.
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/proxy/')) return;
 
-  // Network-first for the app shell: always fresh when online (so updates show
-  // on a normal reload), falling back to the cache only when offline.
   e.respondWith(
     fetch(req)
       .then((res) => {
