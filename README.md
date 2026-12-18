@@ -15,11 +15,13 @@ And stats if you want. Runs on a praspbery pi on your local network. Optional re
 <img src="assets/pi2.png">
 
 <div align="left">
+
 - **Device Specific Modes:** You can assign different modes for different devices you use to connect.
 - **Stream Types supported:**
 
 <img src="assets/pi3.png">
 
+---
 
 ## Requirements
 
