@@ -3,6 +3,7 @@
 # PiScope
 
 **View different 3D printer video streams in one place.**
+
 And stats if you want. Runs on a praspbery pi on your local network. Optional remote access setup through tailscale.
 
 <img src="assets/pi1.PNG">
