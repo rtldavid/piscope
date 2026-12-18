@@ -5,23 +5,21 @@
 **View different 3D printer video streams in one place.**
 And stats if you want. Runs on a praspbery pi on your local network. Optional remote access setup through tailscale.
 
-<div align="center">
-
-<img src="assets/pi1.png" width="480">
+<img src="assets/pi1.png">
 
 ---
 <div align="center">
 
 **3 modes: Slideshow, Manual, Grid**
 
-<div align="center">
+<img src="assets/pi2.png">
 
-<img src="assets/pi2.png" width="480">
-
+<div align="left">
 - **Device Specific Modes:** You can assign different modes for different devices you use to connect.
 - **Stream Types supported:**
 
-<img src="assets/pi3.png" width="308">
+<img src="assets/pi3.png">
+
 
 ## Requirements
 
